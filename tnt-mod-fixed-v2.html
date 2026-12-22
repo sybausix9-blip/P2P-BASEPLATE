@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TNT Block Mod</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --border: #2a2f3a;
+      --text: #e6e9ef;
+      --muted: #9aa3b2;
+      --accent: #d92626;
+      --ok: #2ea043;
+      --warn: #d29922;
+      --err: #f85149;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 12px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-size: 13px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .title {
+      font-weight: 700;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--warn);
+    }
+    .dot.ready { background: var(--ok); }
+    .dot.err { background: var(--err); }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      color: var(--muted);
+      font-size: 12px;
+      flex: 1 1 110px;
+    }
+    input[type="number"] {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+    }
+    button {
+      padding: 7px 11px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #222733;
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button:active { transform: translateY(1px); }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .stat {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+    }
+    .stat .k { color: var(--muted); font-size: 11px; }
+    .stat .v { font-size: 15px; font-weight: 700; margin-top: 2px; }
+    .log {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      max-height: 120px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="row">
+      <div class="title">
+        <span id="statusDot" class="dot"></span>
+        <span>TNT Fuse Mod</span>
+      </div>
+      <span id="statusText" style="color: var(--muted);">Waiting for bridge...</span>
+    </div>
+
+    <div class="row">
+      <label>
+        Fuse (ms)
+        <input id="fuseMs" type="number" min="400" max="10000" step="100" value="1800" />
+      </label>
+      <label>
+        Blast Radius
+        <input id="radius" type="number" min="1" max="6" step="1" value="3" />
+      </label>
+      <label>
+        Scan Radius
+        <input id="scanRadius" type="number" min="4" max="24" step="1" value="12" />
+      </label>
+    </div>
+
+    <div class="row">
+      <button id="placeAheadBtn" class="primary">Place &amp; Arm TNT Ahead</button>
+      <button id="scanNowBtn">Scan Now</button>
+      <button id="clearTimersBtn">Cancel Fuses</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="k">Active Fuses</div><div id="activeCount" class="v">0</div></div>
+      <div class="stat"><div class="k">Detonations</div><div id="blastCount" class="v">0</div></div>
+      <div class="stat"><div class="k">Blocks Cleared</div><div id="clearedCount" class="v">0</div></div>
+    </div>
+
+    <div id="log" class="log"></div>
+  </div>
+
+  <script>
+    // --- Baseplate v5 Bridge ---
+    let token = "", seq = 1;
+    const pending = new Map();
+
+    function log(msg) {
+      const el = document.getElementById("log");
+      const time = new Date().toISOString().slice(11, 19);
+      el.textContent = `[${time}] ${msg}\n` + el.textContent;
+    }
+
+    function setStatus(state, text) {
+      const dot = document.getElementById("statusDot");
+      dot.className = "dot " + (state || "");
+      document.getElementById("statusText").textContent = text;
+    }
+
+    function request(action, payload = {}) {
+      return new Promise((resolve, reject) => {
+        if (!token) return reject(new Error("Bridge not ready"));
+        const requestId = "r" + (seq++);
+        pending.set(requestId, { resolve, reject });
+        parent.postMessage(
+          { channel: "baseplate-mod", token, action, payload: { ...payload, requestId } },
+          "*"
+        );
+        setTimeout(() => {
+          if (pending.has(requestId)) {
+            pending.delete(requestId);
+            reject(new Error("Timeout: " + action));
+          }
+        }, 5000);
+      });
+    }
+
+    // --- Mod State ---
+    let tntId = null;
+    let tntFlashId = null;
+    let activeFuses = new Map(); // key "x,y,z" -> timer state
+    let knownTntCoords = new Set();
+    let detonationCount = 0;
+    let blocksCleared = 0;
+    let scanTimer = null;
+    let disposed = false;
+
+    const keyOf = (x, y, z) => `${x},${y},${z}`;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    function updateStats() {
+      document.getElementById("activeCount").textContent = String(activeFuses.size);
+      document.getElementById("blastCount").textContent = String(detonationCount);
+      document.getElementById("clearedCount").textContent = String(blocksCleared);
+    }
+
+    function getConfig() {
+      const fuseMs = Math.max(400, Math.min(10000, Number(document.getElementById("fuseMs").value) || 1800));
+      const radius = Math.max(1, Math.min(6, Math.floor(Number(document.getElementById("radius").value) || 3)));
+      const scanRadius = Math.max(4, Math.min(24, Math.floor(Number(document.getElementById("scanRadius").value) || 12)));
+      return { fuseMs, radius, scanRadius };
+    }
+
+    function isTntType(type) {
+      return type != null && (type === tntId || type === tntFlashId);
+    }
+
+    function armTnt(x, y, z, delayOverrideMs = null) {
+      if (disposed || tntId == null || tntFlashId == null) return;
+      const k = keyOf(x, y, z);
+      if (activeFuses.has(k)) return;
+
+      const { fuseMs, radius } = getConfig();
+      const totalMs = delayOverrideMs ?? fuseMs;
+      const startedAt = performance.now();
+      let flashOn = false;
+      let stopped = false;
+
+      const fuseState = {
+        x, y, z,
+        timeoutId: null,
+        stop: () => {
+          stopped = true;
+          clearTimeout(fuseState.timeoutId);
+          activeFuses.delete(k);
+          updateStats();
+        }
+      };
+
+      activeFuses.set(k, fuseState);
+      knownTntCoords.add(k);
+      updateStats();
+      log(`TNT armed at (${x}, ${y}, ${z}) for ${totalMs}ms`);
+
+      const tickBlink = async () => {
+        if (stopped || disposed) return;
+        const elapsed = performance.now() - startedAt;
+        const remaining = totalMs - elapsed;
+
+        if (remaining <= 0) {
+          fuseState.stop();
+          await detonate(x, y, z, radius);
+          return;
+        }
+
+        flashOn = !flashOn;
+        // Keep the TNT block in place throughout the fuse. Replacing it every
+        // blink caused needless world edits, request floods and race conditions.
+        // A small particle pulse provides the warning flash without mutating terrain.
+        if (flashOn) {
+          try {
+            await request("effects.burst", { x: x + 0.5, y: y + 0.5, z: z + 0.5, color: "#ffffff", count: 6 });
+          } catch (err) {
+            log(`Fuse visual skipped at ${k}: ${err.message}`);
+          }
+        }
+
+        // Accelerate blink rate as fuse nears zero (260ms -> 65ms)
+        const ratio = Math.max(0, Math.min(1, remaining / totalMs));
+        const nextInterval = Math.max(65, Math.round(65 + ratio * 195));
+        fuseState.timeoutId = setTimeout(tickBlink, nextInterval);
+      };
+
+      fuseState.timeoutId = setTimeout(tickBlink, 80);
+    }
+
+    async function detonate(cx, cy, cz, radius) {
+      if (disposed) return;
+      const centerKey = keyOf(cx, cy, cz);
+      knownTntCoords.delete(centerKey);
+      detonationCount += 1;
+      updateStats();
+      log(`BOOM at (${cx}, ${cy}, ${cz}) r=${radius}`);
+
+      // Blast sparks
+      try {
+        await request("effects.burst", { x: cx + 0.5, y: cy + 0.5, z: cz + 0.5, color: "#ff5500", count: 20 });
+        await request("effects.burst", { x: cx + 0.5, y: cy + 0.5, z: cz + 0.5, color: "#ffffff", count: 14 });
+      } catch (_) {}
+
+      const targets = [];
+      const chainTnt = [];
+      const r2 = radius * radius;
+      const positions = [];
+      for (let dx = -radius; dx <= radius; dx++) {
+        for (let dy = -radius; dy <= radius; dy++) {
+          for (let dz = -radius; dz <= radius; dz++) {
+            if (dx * dx + dy * dy + dz * dz > r2) continue;
+            positions.push({x:cx+dx,y:cy+dy,z:cz+dz});
+          }
+        }
+      }
+
+      // One bridge request per bounded chunk, rather than one request per block.
+      const QUERY_BATCH = 200;
+      for (let i = 0; i < positions.length; i += QUERY_BATCH) {
+        if (disposed) return;
+        const chunk = positions.slice(i, i + QUERY_BATCH);
+        try {
+          const result = await request("world.getBlocks", { positions: chunk });
+          for (const blk of (result?.blocks || [])) {
+            if (!blk || !blk.valid || blk.type === 0) continue;
+            if (blk.x === cx && blk.y === cy && blk.z === cz) targets.push({x:blk.x,y:blk.y,z:blk.z});
+            else if (isTntType(blk.type)) chainTnt.push({x:blk.x,y:blk.y,z:blk.z});
+            else targets.push({x:blk.x,y:blk.y,z:blk.z});
+          }
+        } catch (err) {
+          log(`Blast scan batch failed: ${err.message}`);
+        }
+        if (i + QUERY_BATCH < positions.length) await sleep(80);
+      }
+
+      // Remove in generic batches of at most 100 positions.
+      const REMOVE_BATCH = 80;
+      let removedTotal = 0;
+      for (let i = 0; i < targets.length; i += REMOVE_BATCH) {
+        if (disposed) return;
+        const slice = targets.slice(i, i + REMOVE_BATCH);
+        try {
+          const result = await request("world.removeBlocks", { positions: slice });
+          removedTotal += Number(result?.removed ?? result?.queued ?? 0);
+          blocksCleared += Number(result?.removed ?? result?.queued ?? 0);
+          updateStats();
+        } catch (err) {
+          log(`Blast removal batch failed: ${err.message}`);
+        }
+        if (i + REMOVE_BATCH < targets.length) await sleep(100);
+      }
+      log(`Blast complete: scanned ${positions.length}, targeted ${targets.length}, removed/queued ${removedTotal}, chain TNT ${chainTnt.length}`);
+
+      // Staggered chain reactions
+      for (const t of chainTnt) {
+        knownTntCoords.delete(keyOf(t.x, t.y, t.z));
+        armTnt(t.x, t.y, t.z, 350);
+      }
+    }
+
+    // The host emits world.blockAdded for actual placements. This small
+    // fallback scan is only for TNT that already existed before this mod loaded.
+    let scanBusy = false;
+    async function scanAroundPlayer() {
+      if (disposed || !token || tntId == null || scanBusy) return;
+      scanBusy = true;
+      try {
+        const p = await request("player.getInfo", {});
+        const pos = p?.position || p;
+        if (!pos || typeof pos.x !== "number") return;
+
+        const px = Math.floor(pos.x), py = Math.floor(pos.y), pz = Math.floor(pos.z);
+        const { scanRadius } = getConfig();
+        const r = Math.min(scanRadius, 4);
+        const coords = [];
+        for (let dx = -r; dx <= r; dx++) {
+          for (let dy = -2; dy <= 2; dy++) {
+            for (let dz = -r; dz <= r; dz++) {
+              coords.push({ x: px + dx, y: py + dy, z: pz + dz,
+                d: dx*dx + dy*dy + dz*dz });
+            }
+          }
+        }
+        coords.sort((a,b) => a.d - b.d);
+        // Batch scan: 405 coordinates require only a few bridge messages.
+        for (let i = 0; i < coords.length; i += 200) {
+          const batch = coords.slice(i, i + 200).map(({x,y,z}) => ({x,y,z}));
+          const result = await request("world.getBlocks", { positions: batch });
+          for (const blk of (result?.blocks || [])) {
+            const k = keyOf(blk.x,blk.y,blk.z);
+            if (blk.valid && isTntType(blk.type) && !knownTntCoords.has(k)) armTnt(blk.x,blk.y,blk.z);
+          }
+          if (i + 200 < coords.length) await sleep(100);
+        }
+        log("Nearby TNT scan completed");
+      } catch (err) {
+        log("Scan failed: " + err.message);
+      } finally {
+        scanBusy = false;
+      }
+    }
+
+    async function onGameEvent(name, data) {
+      if (disposed || !data) return;
+      if (name === "world.blockAdded" && isTntType(data.type)) {
+        armTnt(Math.floor(data.x), Math.floor(data.y), Math.floor(data.z));
+      } else if (name === "world.blockRemoved") {
+        knownTntCoords.delete(keyOf(Math.floor(data.x),Math.floor(data.y),Math.floor(data.z)));
+      }
+    }
+
+    async function initMod() {
+      try {
+        setStatus("", "Registering TNT...");
+        const regBase = await request("blocks.register", { name: "tnt", color: "#d92626" });
+        const regFlash = await request("blocks.register", { name: "tnt_flash", color: "#ffffff" });
+        tntId = regBase?.block?.id ?? regBase?.id;
+        tntFlashId = regFlash?.block?.id ?? regFlash?.id;
+
+        if (tntId == null || tntFlashId == null) {
+          throw new Error("Block registration did not return IDs");
+        }
+
+        try {
+          await request("events.subscribe", {
+            events: ["world.blockAdded", "world.blockRemoved"]
+          });
+        } catch (_) {
+          // Fallback scanner still detects placed TNT
+        }
+
+        setStatus("ready", `Ready (TNT #${tntId})`);
+        log(`Registered tnt=#${tntId}, tnt_flash=#${tntFlashId}`);
+        log("Listening for world.blockAdded; new TNT placements arm automatically.");
+
+        // One initial scan catches TNT blocks placed before this mod loaded.
+        scanAroundPlayer();
+      } catch (err) {
+        setStatus("err", "Init failed");
+        log(`Init error: ${err.message}`);
+      }
+    }
+
+    addEventListener("message", (e) => {
+      const m = e.data;
+      if (m?.type === "baseplate:init") {
+        token = m.token;
+        initMod();
+      }
+      if (m?.type === "baseplate:result" && pending.has(m.requestId)) {
+        const p = pending.get(m.requestId);
+        pending.delete(m.requestId);
+        m.ok ? p.resolve(m.data) : p.reject(new Error(m.error || "Request rejected"));
+      }
+      if (m?.type === "baseplate:event") {
+        onGameEvent(m.name, m.data);
+      }
+    });
+
+    document.getElementById("placeAheadBtn").addEventListener("click", async () => {
+      try {
+        const p = await request("player.getInfo", {});
+        const pos = p?.position || p;
+        const yaw = p?.yaw ?? 0;
+        const x = Math.floor(pos.x - Math.sin(yaw) * 3);
+        const y = Math.floor(pos.y);
+        const z = Math.floor(pos.z - Math.cos(yaw) * 3);
+        await request("world.addBlock", { x, y, z, type: tntId });
+        armTnt(x, y, z);
+      } catch (err) {
+        log(`Place failed: ${err.message}`);
+      }
+    });
+
+    document.getElementById("scanNowBtn").addEventListener("click", scanAroundPlayer);
+
+    document.getElementById("clearTimersBtn").addEventListener("click", () => {
+      for (const f of [...activeFuses.values()]) f.stop();
+      log("Cancelled all active fuses");
+    });
+
+    function cleanup() {
+      disposed = true;
+      clearInterval(scanTimer);
+      for (const f of [...activeFuses.values()]) f.stop();
+    }
+
+    addEventListener("pagehide", cleanup);
+    addEventListener("unload", cleanup);
+  </script>
+</body>
+</html>

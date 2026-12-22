@@ -1,0 +1,2933 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Baseplate P2P 3D — Sandbox v5.5</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --hud-bg: rgba(11, 15, 23, 0.72);
+      --hud-border: rgba(255, 255, 255, 0.14);
+      --accent: #38bdf8;
+      --accent-2: #34d399;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #090d14;
+      font-family: "Inter", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color: #f8fafc;
+      touch-action: none;
+    }
+
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Retícula central */
+    #crosshair {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 18px;
+      height: 18px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 10;
+    }
+    #crosshair::before, #crosshair::after {
+      content: "";
+      position: absolute;
+      background: rgba(255, 255, 255, 0.85);
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+      border-radius: 999px;
+    }
+    #crosshair::before {
+      left: 8px;
+      top: 0;
+      width: 2px;
+      height: 18px;
+    }
+    #crosshair::after {
+      top: 8px;
+      left: 0;
+      width: 18px;
+      height: 2px;
+    }
+
+    /* Paneles HUD minimalistas */
+    .hud-pill {
+      background: var(--hud-bg);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--hud-border);
+      border-radius: 14px;
+    }
+
+    .touch-btn {
+      background: var(--hud-bg);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--hud-border);
+      border-radius: 16px;
+      color: #f8fafc;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 2px;
+      transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+
+    .touch-btn:active, .touch-btn.active {
+      transform: scale(0.93);
+      background: rgba(56, 189, 248, 0.28);
+      border-color: rgba(56, 189, 248, 0.75);
+    }
+
+    /* Joystick izquierdo */
+    #stick-zone {
+      position: fixed;
+      left: max(14px, env(safe-area-inset-left));
+      bottom: max(76px, env(safe-area-inset-bottom));
+      width: 132px;
+      height: 132px;
+      z-index: 20;
+      pointer-events: auto;
+    }
+
+    #stick-base {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+      box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.45);
+    }
+
+    #stick-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 52px;
+      height: 52px;
+      margin-left: -26px;
+      margin-top: -26px;
+      border-radius: 999px;
+      background: radial-gradient(circle at 35% 30%, #7dd3fc, #0284c7);
+      border: 2px solid rgba(255, 255, 255, 0.65);
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+      transform: translate(0px, 0px);
+    }
+
+    /* Zona táctil derecha para mirar */
+    #look-zone {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: 58vw;
+      height: 78vh;
+      z-index: 8;
+      pointer-events: auto;
+    }
+
+    /* Hotbar */
+    #hotbar {
+      position: fixed;
+      left: calc(50% - 22px);
+      bottom: max(10px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 25;
+      display: flex;
+      gap: 6px;
+      padding: 6px 8px;
+      max-width: calc(100vw - 82px);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    #hotbar::-webkit-scrollbar { display: none; }
+
+    .slot {
+      position: relative;
+      width: 48px;
+      height: 48px;
+      flex: 0 0 auto;
+      border-radius: 12px;
+      border: 1.5px solid rgba(255, 255, 255, 0.18);
+      background: rgba(15, 23, 42, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.1s ease, border-color 0.12s ease;
+    }
+
+    .slot.selected {
+      transform: translateY(-4px) scale(1.06);
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35), 0 8px 18px rgba(0, 0, 0, 0.5);
+    }
+
+    .slot canvas {
+      width: 34px;
+      height: 34px;
+      image-rendering: pixelated;
+      border-radius: 6px;
+    }
+
+    .slot-label {
+      position: absolute;
+      bottom: 1px;
+      left: 2px;
+      right: 2px;
+      font-size: 8px;
+      line-height: 1;
+      text-align: center;
+      color: #e2e8f0;
+      text-shadow: 0 1px 2px #000;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
+    }
+
+    /* Rueda radial de emotes */
+    #emote-wheel-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 45;
+      background: rgba(2, 6, 23, 0.62);
+      backdrop-filter: blur(5px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    #emote-wheel-backdrop.open { display: flex; }
+
+    #emote-wheel {
+      position: relative;
+      width: 248px;
+      height: 248px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(15, 23, 42, 0.85);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+
+    .emote-node {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 82px;
+      height: 54px;
+      margin-left: -41px;
+      margin-top: -27px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(30, 41, 59, 0.92);
+      color: #f8fafc;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+    }
+    .emote-node:active {
+      background: rgba(56, 189, 248, 0.35);
+      border-color: #38bdf8;
+    }
+
+    /* Aviso de orientación vertical en móvil */
+    #portrait-hint {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(9, 13, 20, 0.94);
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+    }
+    @media (orientation: portrait) and (max-width: 900px) {
+      #portrait-hint.dismissed { display: none; }
+      #portrait-hint { display: flex; }
+    }
+
+    /* Toast de mensajes */
+    #toast {
+      position: fixed;
+      top: 60px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 55;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <!-- Contenedor 3D -->
+  <div id="canvas-wrap">
+    <canvas id="game-canvas"></canvas>
+  </div>
+
+  <!-- Retícula -->
+  <div id="crosshair"></div>
+
+  <!-- Zona táctil derecha para mirar -->
+  <div id="look-zone"></div>
+
+  <!-- Barra superior compacta -->
+  <header class="fixed top-2 left-2 right-2 z-30 flex items-center justify-between gap-2 pointer-events-none" style="padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);">
+    <div class="hud-pill px-3 py-1.5 flex items-center gap-2.5 text-xs pointer-events-auto">
+      <span class="font-bold tracking-tight text-sky-300">BASEPLATE P2P</span>
+      <span class="text-slate-400">|</span>
+      <span id="score-label" class="font-semibold text-emerald-300">Colocados: 0</span>
+      <span id="mode-badge" class="px-1.5 py-0.5 rounded-md bg-slate-800 text-[10px] text-slate-300">Caminar</span>
+    </div>
+
+    <div class="flex items-center gap-1.5 pointer-events-auto">
+      <button id="btn-cam" class="hud-pill px-2.5 py-1.5 text-xs font-semibold hover:border-sky-400" title="Alternar vista 1ª/3ª persona">
+        Vista: 1ª
+      </button>
+      <button id="btn-audio" class="hud-pill px-2.5 py-1.5 text-xs font-semibold hover:border-sky-400" title="Silenciar/Activar audio">
+        SFX: ON
+      </button>
+      <button id="btn-world-tools" class="hud-pill px-2.5 py-1.5 text-xs font-semibold hover:border-sky-400" title="World generation and mods">🌍</button>
+      <button id="btn-p2p" class="hud-pill px-2.5 py-1.5 text-xs font-bold flex items-center gap-1.5 hover:border-sky-400">
+        <span id="p2p-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+        <span>P2P</span>
+        <span id="p2p-state-label" class="text-[10px] font-normal text-slate-300">inactivo</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Joystick izquierdo -->
+  <div id="stick-zone">
+    <div id="stick-base">
+      <div id="stick-knob"></div>
+    </div>
+  </div>
+
+  <!-- Controles táctiles derechos -->
+  <div class="fixed right-3 bottom-20 z-20 flex flex-col gap-2 pointer-events-none" style="padding-right: env(safe-area-inset-right); padding-bottom: env(safe-area-inset-bottom);">
+    <div class="flex gap-2 pointer-events-auto">
+      <button id="btn-emote" class="touch-btn w-14 h-12 text-[11px]">
+        <span>💃</span>
+        <span>Baile</span>
+      </button>
+      <button id="btn-fly-toggle" class="touch-btn w-14 h-12 text-[11px]">
+        <span>🕊️</span>
+        <span>Volar</span>
+      </button>
+    </div>
+    <div class="flex gap-2 pointer-events-auto">
+      <button id="btn-down" class="touch-btn w-14 h-12 text-[11px] hidden">
+        <span>▼</span>
+        <span>Bajar</span>
+      </button>
+      <button id="btn-jump" class="touch-btn w-14 h-12 text-[11px]">
+        <span>▲</span>
+        <span>Saltar</span>
+      </button>
+    </div>
+    <div class="flex gap-2 pointer-events-auto">
+      <button id="btn-break" class="touch-btn w-16 h-13 text-[11px] border-rose-400/40">
+        <span>⛏️</span>
+        <span>Romper</span>
+      </button>
+      <button id="btn-place" class="touch-btn w-16 h-13 text-[11px] border-emerald-400/40">
+        <span>🧱</span>
+        <span>Colocar</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Hotbar de bloques -->
+  <nav id="hotbar" class="hud-pill" aria-label="Barra de bloques"></nav>
+  <button id="mod-bag-button" type="button" aria-label="Mod block bag" title="Mod block bag" style="position:fixed;right:10px;bottom:max(10px,env(safe-area-inset-bottom));z-index:31;width:48px;height:48px;border-radius:14px;background:rgba(15,23,42,.92);border:1px solid rgba(255,255,255,.22);color:white;font-size:22px">🎒</button>
+  <section id="mod-bag-panel" class="hud-pill hidden" style="position:fixed;right:10px;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 58px);z-index:32;width:min(280px,calc(100vw - 20px));max-height:45vh;overflow:auto;padding:12px">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px"><strong style="color:#7dd3fc">Mod blocks bag</strong><button id="mod-bag-close" type="button" style="padding:3px 9px;border-radius:8px;background:#334155">✕</button></div>
+    <div id="mod-bag-items" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:7px"></div>
+    <p id="mod-bag-empty" style="font-size:11px;color:#cbd5e1">Blocks added by mods will appear here.</p>
+  </section>
+
+
+  <div id="world-tools" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-3">
+    <section class="hud-pill w-full max-w-lg max-h-[88vh] overflow-y-auto p-4 space-y-3">
+      <div class="flex items-center justify-between"><h2 class="font-bold text-sky-300">World & Mods</h2><button id="btn-world-close" class="rounded-lg bg-slate-800 px-3 py-1">✕</button></div>
+      <div class="rounded-xl bg-slate-900/70 p-3 space-y-2">
+        <h3 class="font-semibold">Procedural world</h3>
+        <p class="text-xs text-slate-300">Creates seeded terrain, trees and small structures inside the 160 × 160 baseplate.</p>
+        <div class="flex gap-2"><input id="world-seed" class="min-w-0 flex-1 rounded-lg bg-slate-950 border border-white/15 p-2 text-sm" value="BASEPLATE-001" maxlength="48" aria-label="World seed"><button id="btn-generate-world" class="rounded-lg bg-sky-500 px-3 py-2 text-xs font-bold text-slate-950">Generate</button></div>
+        <div id="world-gen-status" class="text-xs text-slate-400">No generated world yet.</div>
+      </div>
+      <div class="rounded-xl bg-slate-900/70 p-3 space-y-2">
+        <h3 class="font-semibold">AI Modding Guide</h3><p class="text-xs text-slate-300">Download the technical guide for an AI assistant to create compatible HTML mods.</p>
+        <button id="btn-download-guide" class="w-full rounded-lg bg-emerald-500 px-3 py-2 text-sm font-bold text-slate-950">⬇ Download AI Modding Guide</button>
+      </div>
+      <div class="rounded-xl bg-slate-900/70 p-3 space-y-2">
+        <h3 class="font-semibold">HTML Mods (API v5.5)</h3><p class="text-xs text-slate-300">Load a mod HTML file in an isolated sandbox. Review its source before running it. Mods receive only the documented message bridge.</p>
+        <input id="mod-file" type="file" accept=".html,.htm,text/html" class="block w-full text-xs text-slate-300" />
+        <div id="mod-list" class="space-y-1 text-xs text-slate-300">No mods loaded.</div>
+      </div>
+      <p class="text-[10px] text-slate-500">Generation adds blocks to the current world. It does not erase player-built blocks. Mod support is experimental; only load files you trust.</p>
+    </section>
+  </div>
+
+  <!-- Rueda radial de emotes -->
+  <div id="emote-wheel-backdrop" role="dialog" aria-label="Rueda de bailes">
+    <div id="emote-wheel">
+      <button class="emote-node" data-emote="robot" style="transform: translate(0px, -96px);">🤖<span>Robot</span></button>
+      <button class="emote-node" data-emote="wave" style="transform: translate(96px, 0px);">👋<span>Ola</span></button>
+      <button class="emote-node" data-emote="rhythm" style="transform: translate(0px, 96px);">🔥<span>Ritmo</span></button>
+      <button class="emote-node" data-emote="jump" style="transform: translate(-96px, 0px);">🤸<span>Salto</span></button>
+      <button id="btn-emote-stop" class="emote-node" style="width:68px;height:68px;margin:-34px;border-radius:999px;background:rgba(15,23,42,0.96);border-color:#38bdf8;">
+        <span>Detener</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hud-pill px-3.5 py-1.5 text-xs font-medium text-sky-200"></div>
+
+  <!-- Modal / Drawer P2P WebRTC sin servidor -->
+  <div id="p2p-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3">
+    <div class="hud-pill w-full max-w-xl max-h-[90vh] overflow-y-auto p-4 space-y-3 text-xs">
+      <div class="flex items-center justify-between border-b border-white/10 pb-2">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm font-bold text-white">Multijugador P2P (WebRTC sin servidor)</h2>
+          <span id="p2p-modal-badge" class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-semibold">inactivo</span>
+        </div>
+        <button id="btn-p2p-close" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold">✕</button>
+      </div>
+
+      <p class="text-slate-300 leading-relaxed">
+        El juego local funciona de inmediato. Para conectar dos dispositivos sin servidor de señalización:
+        <strong>Anfitrión</strong> genera una oferta base64, <strong>Invitado</strong> la pega y genera una respuesta, y <strong>Anfitrión</strong> pega la respuesta.
+      </p>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btn-role-host" class="py-2 rounded-xl bg-sky-600/80 hover:bg-sky-500 font-bold">Ser Anfitrión (Autoritativo)</button>
+        <button id="btn-role-join" class="py-2 rounded-xl bg-emerald-600/70 hover:bg-emerald-500 font-bold">Ser Invitado</button>
+      </div>
+
+      <!-- Flujo Anfitrión -->
+      <div id="panel-host" class="space-y-2 rounded-xl bg-slate-900/70 p-3 border border-white/10">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-sky-300">Paso 1 (Anfitrión): Generar Oferta SDP</span>
+          <button id="btn-host-offer" class="px-3 py-1 rounded-lg bg-sky-500 text-slate-950 font-bold">Generar Oferta</button>
+        </div>
+        <textarea id="host-offer-out" rows="2" readonly placeholder="Aquí aparecerá la oferta base64..." class="w-full rounded-lg bg-slate-950 border border-white/15 p-2 font-mono text-[10px] text-slate-200"></textarea>
+        <div class="flex gap-2">
+          <button id="btn-copy-offer" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 font-semibold">Copiar Oferta</button>
+        </div>
+
+        <div class="pt-2 border-t border-white/10 space-y-1.5">
+          <span class="font-bold text-emerald-300">Paso 3 (Anfitrión): Pegar Respuesta del Invitado</span>
+          <textarea id="host-answer-in" rows="2" placeholder="Pega aquí la respuesta base64 del Invitado..." class="w-full rounded-lg bg-slate-950 border border-white/15 p-2 font-mono text-[10px] text-slate-200"></textarea>
+          <button id="btn-host-accept-answer" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-bold">Conectar P2P</button>
+        </div>
+      </div>
+
+      <!-- Flujo Invitado -->
+      <div id="panel-join" class="hidden space-y-2 rounded-xl bg-slate-900/70 p-3 border border-white/10">
+        <span class="font-bold text-emerald-300">Paso 2 (Invitado): Pegar Oferta y Generar Respuesta</span>
+        <textarea id="join-offer-in" rows="2" placeholder="Pega aquí la oferta base64 del Anfitrión..." class="w-full rounded-lg bg-slate-950 border border-white/15 p-2 font-mono text-[10px] text-slate-200"></textarea>
+        <button id="btn-join-answer" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-bold">Generar Respuesta</button>
+        <textarea id="join-answer-out" rows="2" readonly placeholder="Aquí aparecerá tu respuesta base64..." class="w-full rounded-lg bg-slate-950 border border-white/15 p-2 font-mono text-[10px] text-slate-200"></textarea>
+        <button id="btn-copy-answer" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 font-semibold">Copiar Respuesta</button>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-1">
+        <button id="btn-p2p-reset" class="px-3 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-500 font-bold">Cerrar / Reiniciar P2P</button>
+        <div id="p2p-diag" class="text-[10px] text-slate-400 font-mono truncate">Diagnóstico listo.</div>
+      </div>
+      <div id="android-diag" class="text-[10px] text-slate-500 font-mono">window.AndroidAPI: comprobando...</div>
+    </div>
+  </div>
+
+  <!-- Aviso de orientación vertical -->
+  <div id="portrait-hint">
+    <div class="hud-pill p-5 max-w-xs space-y-3">
+      <div class="text-3xl">📱↔️</div>
+      <h2 class="text-base font-bold text-sky-300">Modo horizontal recomendado</h2>
+      <p class="text-xs text-slate-300">Gira el dispositivo en horizontal para una mejor ergonomía de joystick, hotbar y rueda de bailes.</p>
+      <button id="btn-dismiss-portrait" class="w-full py-2 rounded-xl bg-sky-500 text-slate-950 font-bold text-xs">Continuar así</button>
+    </div>
+  </div>
+
+  <!-- Three.js desde CDN con diagnóstico seguro -->
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script>
+  (() => {
+    "use strict";
+
+    // =========================================================================
+    // 0. Diagnóstico WebView / AndroidAPI y utilidades
+    // =========================================================================
+    const androidDiagEl = document.getElementById("android-diag");
+    const hasAndroidAPI = typeof window.AndroidAPI !== "undefined" && window.AndroidAPI !== null;
+    androidDiagEl.textContent = `window.AndroidAPI: ${hasAndroidAPI ? "detectado (nativo)" : "no disponible (navegador/WebView estándar)"}`;
+
+    const toastEl = document.getElementById("toast");
+    let toastTimer = null;
+    function showToast(msg, ms = 1800) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), ms);
+    }
+
+    function safeCopyText(text, diagEl) {
+      if (!text) return showToast("Nada que copiar.");
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        if (ok) {
+          showToast("Código copiado al portapapeles.");
+          if (diagEl) diagEl.textContent = "Copiado con execCommand.";
+          return;
+        }
+      } catch (_) {}
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text)
+          .then(() => showToast("Código copiado."))
+          .catch(() => showToast("Copia manual requerida en WebView."));
+      } else {
+        showToast("Copia manual requerida.");
+      }
+    }
+
+    function encodeB64(obj) {
+      const json = JSON.stringify(obj);
+      const bytes = new TextEncoder().encode(json);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+
+    function decodeB64(b64) {
+      const clean = b64.trim().replace(/\s+/g, "");
+      const bin = atob(clean);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const json = new TextDecoder().decode(bytes);
+      return JSON.parse(json);
+    }
+
+    if (typeof THREE === "undefined") {
+      showToast("Error: No se pudo cargar Three.js desde CDN.", 6000);
+      return;
+    }
+
+    // =========================================================================
+    // 1. Audio procedural (Web Audio API)
+    // =========================================================================
+    const SFX = (() => {
+      let ctx = null;
+      let enabled = true;
+
+      function ensureCtx() {
+        if (!enabled) return null;
+        if (!ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          ctx = new AC();
+        }
+        if (ctx.state === "suspended") {
+          ctx.resume().catch(() => {});
+        }
+        return ctx;
+      }
+
+      function tone(freq, type, duration, gainVal, slideTo = null) {
+        const c = ensureCtx();
+        if (!c) return;
+        const now = c.currentTime;
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+        g.gain.setValueAtTime(gainVal, now);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+        osc.connect(g);
+        g.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      function noise(duration, gainVal, filterFreq) {
+        const c = ensureCtx();
+        if (!c) return;
+        const len = Math.floor(c.sampleRate * duration);
+        const buf = c.createBuffer(1, len, c.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.45));
+        const src = c.createBufferSource();
+        src.buffer = buf;
+        const filter = c.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.value = filterFreq;
+        const g = c.createGain();
+        g.gain.value = gainVal;
+        src.connect(filter);
+        filter.connect(g);
+        g.connect(c.destination);
+        src.start();
+      }
+
+      return {
+        setEnabled(v) { enabled = v; },
+        isEnabled() { return enabled; },
+        step() { tone(125 + Math.random() * 25, "triangle", 0.055, 0.05, 70); },
+        place() {
+          tone(240, "triangle", 0.09, 0.14, 420);
+          noise(0.05, 0.06, 1400);
+        },
+        breakBlock() {
+          noise(0.14, 0.16, 780);
+          tone(150, "sawtooth", 0.08, 0.06, 65);
+        },
+        flyWhoosh() { noise(0.22, 0.07, 420); },
+        emoteChime(idx = 0) {
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          tone(notes[idx % notes.length], "sine", 0.18, 0.08);
+        },
+        connectTone() {
+          tone(440, "sine", 0.12, 0.09, 660);
+          setTimeout(() => tone(660, "sine", 0.18, 0.09, 880), 110);
+        }
+      };
+    })();
+
+    // =========================================================================
+    // 2. Bloques Minecraft-inspired y texturas Canvas pixel-art
+    // =========================================================================
+    const BLOCKS = [
+      { id: 1, name: "Césped",   top: "#5ca33b", side: "#6b4c32", bottom: "#5c4028", transparent: false },
+      { id: 2, name: "Tierra",   top: "#6b4c32", side: "#6b4c32", bottom: "#5c4028", transparent: false },
+      { id: 3, name: "Piedra",   top: "#8a8f98", side: "#7d828c", bottom: "#6d727c", transparent: false },
+      { id: 4, name: "Roble",    top: "#b6935c", side: "#6e4d2b", bottom: "#b6935c", transparent: false },
+      { id: 5, name: "Tablones", top: "#c49a5a", side: "#b98e4e", bottom: "#a97e40", transparent: false },
+      { id: 6, name: "Cristal",  top: "#bfe8ff", side: "#a6dcff", bottom: "#bfe8ff", transparent: true, opacity: 0.42 },
+      { id: 7, name: "Ladrillo", top: "#a64638", side: "#9c3f32", bottom: "#8c372b", transparent: false },
+      { id: 8, name: "Farol",    top: "#ffe38a", side: "#f5c85c", bottom: "#e5b242", transparent: false, emissive: 0xffb732 },
+      // Engine-only foliage block: used by generated trees and mods, never shown in the hotbar.
+      { id: 9, name: "Hojas de roble", top: "#4f963d", side: "#438537", bottom: "#39752f", transparent: false, inventory: false, cutout: true }
+    ];
+
+    function makeBlockCanvas(hex, seed, style = "noise") {
+      const c = document.createElement("canvas");
+      c.width = 16;
+      c.height = 16;
+      const g = c.getContext("2d");
+      g.fillStyle = hex;
+      g.fillRect(0, 0, 16, 16);
+
+      let s = seed * 9301 + 49297;
+      const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+
+      if (style === "brick") {
+        g.fillStyle = "rgba(225,215,205,0.45)";
+        for (let y = 0; y < 16; y += 4) {
+          g.fillRect(0, y, 16, 1);
+          const off = (y % 8 === 0) ? 0 : 4;
+          for (let x = off; x < 16; x += 8) g.fillRect(x, y, 1, 4);
+        }
+      } else if (style === "planks") {
+        g.fillStyle = "rgba(35,20,5,0.28)";
+        for (let y = 0; y < 16; y += 4) g.fillRect(0, y, 16, 1);
+      } else if (style === "glass") {
+        g.strokeStyle = "rgba(255,255,255,0.8)";
+        g.lineWidth = 2;
+        g.strokeRect(1, 1, 14, 14);
+        g.fillStyle = "rgba(255,255,255,0.25)";
+        g.fillRect(3, 3, 4, 2);
+      } else if (style === "log") {
+        g.fillStyle = "rgba(30,18,8,0.32)";
+        for (let x = 2; x < 16; x += 4) g.fillRect(x, 0, 1, 16);
+      } else if (style === "leaves") {
+        // Pixel-art foliage with real alpha holes, not a translucent solid cube.
+        g.clearRect(0, 0, 16, 16);
+        for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+          const edge = x === 0 || x === 15 || y === 0 || y === 15;
+          const hole = ((x * 7 + y * 11 + seed * 3) % 13 === 0) || (edge && (x + y + seed) % 3 === 0);
+          if (hole) continue;
+          const shade = ((x * 13 + y * 5 + seed) % 7) - 3;
+          const base = new THREE.Color(hex);
+          base.offsetHSL(0, 0, shade * 0.018);
+          g.fillStyle = `#${base.getHexString()}`;
+          g.fillRect(x, y, 1, 1);
+        }
+      } else {
+        for (let y = 0; y < 16; y++) {
+          for (let x = 0; x < 16; x++) {
+            const v = rnd();
+            if (v > 0.65) {
+              g.fillStyle = "rgba(255,255,255,0.12)";
+              g.fillRect(x, y, 1, 1);
+            } else if (v < 0.35) {
+              g.fillStyle = "rgba(0,0,0,0.15)";
+              g.fillRect(x, y, 1, 1);
+            }
+          }
+        }
+      }
+      return c;
+    }
+
+    function makeTexture(canvas) {
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    const blockMaterials = {};
+    const hotbarEl = document.getElementById("hotbar");
+    const modBagItemsEl = document.getElementById("mod-bag-items");
+    const modBagEmptyEl = document.getElementById("mod-bag-empty");
+    const modBagPanel = document.getElementById("mod-bag-panel");
+    let selectedBlockId = 1;
+    let nextModBlockId = 1000;
+    const modBlockOwners = new Map();
+
+    function makeBlockMaterialSet(b) {
+      const style = b.cutout ? "leaves" : b.id === 7 ? "brick" : b.id === 5 ? "planks" : b.id === 6 ? "glass" : b.id === 4 ? "log" : "noise";
+      const topTex = makeTexture(makeBlockCanvas(b.top, b.id * 11 + 1, style));
+      const sideTex = makeTexture(makeBlockCanvas(b.side, b.id * 17 + 3, style));
+      const botTex = makeTexture(makeBlockCanvas(b.bottom, b.id * 23 + 5, style));
+      const makeMat = (tex) => new THREE.MeshLambertMaterial({
+        map: tex, transparent: !!b.transparent, alphaTest: b.cutout ? 0.42 : 0,
+        side: b.cutout ? THREE.DoubleSide : THREE.FrontSide,
+        opacity: b.transparent ? (b.opacity || 0.5) : 1,
+        depthWrite: true,
+        emissive: b.emissive ? new THREE.Color(b.emissive) : new THREE.Color(0x000000),
+        emissiveIntensity: b.emissive ? 0.55 : 0
+      });
+      blockMaterials[b.id] = [makeMat(sideTex),makeMat(sideTex),makeMat(topTex),makeMat(botTex),makeMat(sideTex),makeMat(sideTex)];
+    }
+    function makeBlockSlot(b, container, bag=false) {
+      const style = b.cutout ? "leaves" : b.id === 7 ? "brick" : b.id === 5 ? "planks" : b.id === 6 ? "glass" : b.id === 4 ? "log" : "noise";
+      const slot=document.createElement("button"); slot.type="button";
+      slot.className="slot"; slot.dataset.blockId=String(b.id); slot.title=b.name; slot.setAttribute("aria-label",`Select ${b.name}`);
+      if(bag) slot.style.cssText="width:100%;height:68px;min-width:0;border-radius:10px;background:rgba(15,23,42,.85);border:1px solid rgba(255,255,255,.18);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;position:relative";
+      const preview=makeBlockCanvas(b.top,b.id*11+1,style);
+      preview.style.width=bag?"30px":"34px"; preview.style.height=bag?"30px":"34px"; preview.style.imageRendering="pixelated";
+      const label=document.createElement("span"); label.className="slot-label"; label.textContent=b.name;
+      if(bag){label.style.cssText="position:static;font-size:9px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";}
+      slot.append(preview,label);
+      slot.addEventListener("click",()=>{selectedBlockId=b.id;document.querySelectorAll("#hotbar .slot,#mod-bag-items .slot").forEach(el=>el.classList.remove("selected"));slot.classList.add("selected");SFX.step();showToast(`${b.name} selected`);});
+      container.appendChild(slot); return slot;
+    }
+    // Build materials for EVERY block, including engine-only blocks hidden from inventory.
+    BLOCKS.forEach(b=>{makeBlockMaterialSet(b);if(b.inventory!==false)makeBlockSlot(b,hotbarEl,false);});
+    document.getElementById("mod-bag-button").addEventListener("click",()=>modBagPanel.classList.toggle("hidden"));
+    document.getElementById("mod-bag-close").addEventListener("click",()=>modBagPanel.classList.add("hidden"));
+    function registerModBlock(ownerId, spec={}) {
+      if(BLOCKS.length>=96) return null;
+      const color=typeof spec.color==="string"&&/^#[0-9a-f]{6}$/i.test(spec.color)?spec.color:"#8b9aaa";
+      const id=nextModBlockId++;
+      const b={id,name:String(spec.name||"Mod block").slice(0,28),top:color,side:color,bottom:color,transparent:false,inventory:false,modded:true,owner:ownerId};
+      BLOCKS.push(b); modBlockOwners.set(id,ownerId); makeBlockMaterialSet(b); makeBlockSlot(b,modBagItemsEl,true);
+      modBagEmptyEl.classList.add("hidden");
+      modBagPanel.classList.remove("hidden");
+      emitModEvent("blocks.registered",{id,name:b.name,owner:ownerId});
+      return {id,name:b.name};
+    }
+
+    // =========================================================================
+    // 3. Escena Three.js, Baseplate exacto y Niebla lejana
+    // =========================================================================
+    const canvas = document.getElementById("game-canvas");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    const skyColor = new THREE.Color(0x7cc4fa);
+    scene.background = skyColor;
+    scene.fog = new THREE.FogExp2(0x89ccf9, 0.022);
+
+    const camera = new THREE.PerspectiveCamera(74, window.innerWidth / window.innerHeight, 0.08, 220);
+
+    // Iluminación
+    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x4b5563, 0.95);
+    scene.add(hemi);
+
+    const sun = new THREE.DirectionalLight(0xfffbeb, 1.15);
+    sun.position.set(28, 46, 22);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(768, 768);
+    sun.shadow.camera.near = 5;
+    sun.shadow.camera.far = 140;
+    const d = 38;
+    sun.shadow.camera.left = -d;
+    sun.shadow.camera.right = d;
+    sun.shadow.camera.top = d;
+    sun.shadow.camera.bottom = -d;
+    scene.add(sun);
+
+    // Baseplate expansivo alineado exactamente a la grilla 1x1x1 (y en [0, 1] -> superficie en y=0)
+    const BASEPLATE_SIZE = 160;
+    const gridCanvas = document.createElement("canvas");
+    gridCanvas.width = 64;
+    gridCanvas.height = 64;
+    const gg = gridCanvas.getContext("2d");
+    gg.fillStyle = "#3e4c5e";
+    gg.fillRect(0, 0, 64, 64);
+    gg.strokeStyle = "rgba(255,255,255,0.24)";
+    gg.lineWidth = 2;
+    gg.strokeRect(1, 1, 62, 62);
+    const gridTex = new THREE.CanvasTexture(gridCanvas);
+    gridTex.wrapS = THREE.RepeatWrapping;
+    gridTex.wrapT = THREE.RepeatWrapping;
+    gridTex.repeat.set(BASEPLATE_SIZE, BASEPLATE_SIZE);
+    gridTex.magFilter = THREE.NearestFilter;
+
+    const baseplateGeo = new THREE.BoxGeometry(BASEPLATE_SIZE, 1, BASEPLATE_SIZE);
+    const baseplateMat = new THREE.MeshLambertMaterial({ map: gridTex });
+    const baseplate = new THREE.Mesh(baseplateGeo, baseplateMat);
+    baseplate.position.set(0, -0.5, 0);
+    baseplate.receiveShadow = true;
+    scene.add(baseplate);
+
+    // Wireframe fantasma para colocación exacta
+    const ghostMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.02, 1.02, 1.02),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.85 })
+    );
+    ghostMesh.visible = false;
+    scene.add(ghostMesh);
+
+    // Mapa de bloques colocados: "x,y,z" -> { mesh, type, light }
+    const worldBlocks = new Map();
+    const blockGeo = new THREE.BoxGeometry(1, 1, 1);
+    const blockMeshes = [];
+    const particles = [];
+    const blockInstanceMeshes = new Map();
+    const blockDummy = new THREE.Object3D();
+    let blockRenderDirty = false;
+
+    function rebuildBlockInstances(onlyType = null) {
+      if (onlyType === null) {
+        for (const mesh of blockMeshes) scene.remove(mesh);
+        blockMeshes.length = 0;
+        blockInstanceMeshes.clear();
+      } else {
+        const old = blockInstanceMeshes.get(onlyType);
+        if (old) scene.remove(old);
+        blockInstanceMeshes.delete(onlyType);
+        const oldIndex = blockMeshes.indexOf(old);
+        if (oldIndex >= 0) blockMeshes.splice(oldIndex, 1);
+      }
+      const groups = new Map();
+      worldBlocks.forEach((entry, key) => {
+        if ((onlyType === null || entry.type === onlyType) && !groups.has(entry.type)) groups.set(entry.type, []);
+        if (onlyType === null || entry.type === onlyType) groups.get(entry.type).push(key);
+      });
+      for (const [type, keys] of groups) {
+        const mesh = new THREE.InstancedMesh(blockGeo, blockMaterials[type], keys.length);
+        mesh.userData.instanceKeys = keys;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        if (type === 9) {
+          // Match the foliage alpha cutout in the shadow pass; otherwise the depth pass treats leaves as opaque cubes.
+          mesh.customDepthMaterial = new THREE.MeshDepthMaterial({map:blockMaterials[type][0].map,alphaTest:0.42,side:THREE.DoubleSide,depthPacking:THREE.RGBADepthPacking});
+          mesh.customDistanceMaterial = new THREE.MeshDistanceMaterial({map:blockMaterials[type][0].map,alphaTest:0.42,side:THREE.DoubleSide});
+        }
+        for (let i = 0; i < keys.length; i++) {
+          const [x,y,z] = keys[i].split(",").map(Number);
+          blockDummy.position.set(x + 0.5, y + 0.5, z + 0.5);
+          blockDummy.rotation.set(0,0,0);
+          blockDummy.scale.set(1,1,1);
+          blockDummy.updateMatrix();
+          mesh.setMatrixAt(i, blockDummy.matrix);
+        }
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.computeBoundingSphere();
+        scene.add(mesh);
+        blockMeshes.push(mesh);
+        blockInstanceMeshes.set(type, mesh);
+      }
+      if (onlyType === null) blockRenderDirty = false;
+    }
+
+    function blockKey(x, y, z) { return `${x},${y},${z}`; }
+
+    const PARTICLE_POOL_LIMIT = 180;
+    const particleGeometry = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+    const particleMaterials = new Map();
+    const particlePool = [];
+    function getParticleMaterial(colorHex) {
+      const key = String(colorHex);
+      if (!particleMaterials.has(key)) particleMaterials.set(key, new THREE.MeshBasicMaterial({ color: colorHex }));
+      return particleMaterials.get(key);
+    }
+    function spawnParticles(x, y, z, colorHex, count = 10) {
+      const mat = getParticleMaterial(colorHex);
+      count = Math.min(count, Math.max(0, PARTICLE_POOL_LIMIT - particles.length));
+      for (let i = 0; i < count; i++) {
+        let item = particlePool.pop();
+        if (!item) {
+          const mesh = new THREE.Mesh(particleGeometry, mat);
+          item = { mesh, vel: new THREE.Vector3(), life: 0, active: false };
+        }
+        item.mesh.material = mat;
+        item.mesh.position.set(x + 0.5, y + 0.5, z + 0.5);
+        item.mesh.scale.setScalar(1);
+        item.vel.set((Math.random() - 0.5) * 5.2, Math.random() * 4.2 + 1.2, (Math.random() - 0.5) * 5.2);
+        item.life = 0.55;
+        item.active = true;
+        if (!item.mesh.parent) scene.add(item.mesh);
+        particles.push(item);
+      }
+    }
+
+    const MAX_DYNAMIC_BLOCK_LIGHTS = 12;
+    let dynamicBlockLights = 0;
+    const BLOCK_MIN = -BASEPLATE_SIZE / 2;
+    const BLOCK_MAX = BASEPLATE_SIZE / 2;
+    function isInsideBaseplateCell(x, z) {
+      return Number.isInteger(x) && Number.isInteger(z) && x >= BLOCK_MIN && x < BLOCK_MAX && z >= BLOCK_MIN && z < BLOCK_MAX;
+    }
+    function playerOverlapsCell(pos, x, y, z) {
+      const radius = 0.32, height = 1.8;
+      return pos.x + radius > x && pos.x - radius < x + 1 &&
+        pos.z + radius > z && pos.z - radius < z + 1 &&
+        pos.y < y + 1 && pos.y + height > y;
+    }
+
+    function setBlockLocal(x, y, z, typeId, broadcast = true, playFx = true, force = false, deferRender = false) {
+      x = Math.round(x);
+      y = Math.round(y);
+      z = Math.round(z);
+      const key = blockKey(x, y, z);
+      if (!isInsideBaseplateCell(x, z) || y < 0 || y > 48 || worldBlocks.has(key)) return false;
+      if (!force && playerOverlapsCell(player.pos, x, y, z)) return false;
+      if (!force && remoteTarget && playerOverlapsCell(remoteTarget, x, y, z)) return false;
+
+      const def = BLOCKS.find(b => b.id === typeId) || BLOCKS[0];
+      let light = null;
+      if (def.emissive && dynamicBlockLights < MAX_DYNAMIC_BLOCK_LIGHTS) {
+        light = new THREE.PointLight(def.emissive, 1.35, 5);
+        light.position.set(x + 0.5, y + 0.5, z + 0.5);
+        scene.add(light);
+        dynamicBlockLights++;
+      }
+
+      worldBlocks.set(key, { type: def.id, light });
+      emitModEvent("world.blockAdded", { x, y, z, type: def.id });
+      if (deferRender) blockRenderDirty = true;
+      else rebuildBlockInstances(def.id);
+
+      if (playFx) {
+        SFX.place();
+        spawnParticles(x, y, z, def.top, 8);
+      }
+
+      if (isHost && p2pConnected) {
+        sendP2P({ t: "block_add", x, y, z, type: def.id });
+      } else if (!isHost && p2pConnected && broadcast) {
+        sendP2P({ t: "req_add", x, y, z, type: def.id });
+      }
+      return true;
+    }
+
+    function removeBlockLocal(x, y, z, broadcast = true, playFx = true) {
+      x = Math.round(x);
+      y = Math.round(y);
+      z = Math.round(z);
+      const key = blockKey(x, y, z);
+      const entry = worldBlocks.get(key);
+      if (!entry) return false;
+
+      if (entry.light) { scene.remove(entry.light); dynamicBlockLights = Math.max(0, dynamicBlockLights - 1); }
+      worldBlocks.delete(key);
+      emitModEvent("world.blockRemoved", { x, y, z, type: entry.type });
+      if (generatedCells && generatedCells.has(key)) { currentWorldSeed = null; currentWorldSafePlayers = null; }
+      if (generatedCells) generatedCells.delete(key);
+      rebuildBlockInstances(entry.type);
+
+      const def = BLOCKS.find(b => b.id === entry.type) || BLOCKS[0];
+      if (playFx) {
+        SFX.breakBlock();
+        spawnParticles(x, y, z, def.side, 12);
+      }
+
+      if (isHost && p2pConnected) {
+        sendP2P({ t: "block_rem", x, y, z });
+      } else if (!isHost && p2pConnected && broadcast) {
+        sendP2P({ t: "req_rem", x, y, z });
+      }
+      return true;
+    }
+
+    // =========================================================================
+    // 4. Avatar de jugador (visible en 3ª persona y para par P2P)
+    // =========================================================================
+    function createAvatarRig(shirtColor = 0x38bdf8, pantsColor = 0x1e3a8a) {
+      const root = new THREE.Group();
+      const skinMat = new THREE.MeshLambertMaterial({ color: 0xf1c27d });
+      const shirtMat = new THREE.MeshLambertMaterial({ color: shirtColor });
+      const pantsMat = new THREE.MeshLambertMaterial({ color: pantsColor });
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, 0.3), shirtMat);
+      torso.position.y = 1.05;
+      torso.castShadow = true;
+      root.add(torso);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), skinMat);
+      head.position.y = 1.66;
+      head.castShadow = true;
+      root.add(head);
+
+      const armPivotL = new THREE.Group();
+      armPivotL.position.set(-0.4, 1.36, 0);
+      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.68, 0.24), shirtMat);
+      armL.position.y = -0.28;
+      armPivotL.add(armL);
+      root.add(armPivotL);
+
+      const armPivotR = new THREE.Group();
+      armPivotR.position.set(0.4, 1.36, 0);
+      const armR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.68, 0.24), shirtMat);
+      armR.position.y = -0.28;
+      armPivotR.add(armR);
+      root.add(armPivotR);
+
+      const legPivotL = new THREE.Group();
+      legPivotL.position.set(-0.14, 0.7, 0);
+      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.7, 0.24), pantsMat);
+      legL.position.y = -0.35;
+      legPivotL.add(legL);
+      root.add(legPivotL);
+
+      const legPivotR = new THREE.Group();
+      legPivotR.position.set(0.14, 0.7, 0);
+      const legR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.7, 0.24), pantsMat);
+      legR.position.y = -0.35;
+      legPivotR.add(legR);
+      root.add(legPivotR);
+
+      return { root, armPivotL, armPivotR, legPivotL, legPivotR };
+    }
+
+    const localAvatar = createAvatarRig(0x38bdf8, 0x1d4ed8);
+    localAvatar.root.visible = false;
+    scene.add(localAvatar.root);
+
+    const remoteAvatar = createAvatarRig(0xf97316, 0x7c2d12);
+    remoteAvatar.root.visible = false;
+    scene.add(remoteAvatar.root);
+
+    function animateAvatar(rig, time, emote, speed) {
+      if (emote === "robot") {
+        rig.armPivotL.rotation.x = Math.sin(time * 8) * 1.1;
+        rig.armPivotR.rotation.x = -Math.sin(time * 8) * 1.1;
+        rig.legPivotL.rotation.x = Math.cos(time * 8) * 0.35;
+        rig.legPivotR.rotation.x = -Math.cos(time * 8) * 0.35;
+        rig.root.position.y += Math.abs(Math.sin(time * 8)) * 0.08;
+      } else if (emote === "wave") {
+        rig.armPivotR.rotation.z = -2.4 + Math.sin(time * 12) * 0.5;
+        rig.armPivotL.rotation.x = 0;
+        rig.legPivotL.rotation.x = 0;
+        rig.legPivotR.rotation.x = 0;
+      } else if (emote === "rhythm") {
+        rig.root.position.y += Math.abs(Math.sin(time * 10)) * 0.22;
+        rig.armPivotL.rotation.z = 0.7 + Math.sin(time * 10) * 0.4;
+        rig.armPivotR.rotation.z = -0.7 - Math.sin(time * 10) * 0.4;
+        rig.legPivotL.rotation.x = Math.sin(time * 10) * 0.5;
+        rig.legPivotR.rotation.x = -Math.sin(time * 10) * 0.5;
+      } else if (emote === "jump") {
+        const hop = Math.abs(Math.sin(time * 6)) * 0.65;
+        rig.root.position.y += hop;
+        rig.armPivotL.rotation.z = 1.1;
+        rig.armPivotR.rotation.z = -1.1;
+      } else {
+        const swing = Math.min(speed * 0.35, 0.9) * Math.sin(time * 9);
+        rig.armPivotL.rotation.x = swing;
+        rig.armPivotL.rotation.z = 0;
+        rig.armPivotR.rotation.x = -swing;
+        rig.armPivotR.rotation.z = 0;
+        rig.legPivotL.rotation.x = -swing;
+        rig.legPivotR.rotation.x = swing;
+      }
+    }
+
+    // =========================================================================
+    // 5. Estado del jugador, física y colocación con cooldown corto
+    // =========================================================================
+    const player = {
+      pos: new THREE.Vector3(0, 0, 6),
+      vel: new THREE.Vector3(0, 0, 0),
+      yaw: 0,
+      pitch: 0,
+      onGround: true,
+      flying: false,
+      emote: null,
+      score: 0,
+      lastPlaceTime: 0,
+      lastBreakTime: 0,
+      lastStepTime: 0,
+      lastJumpTap: 0
+    };
+
+    // Generic mount attachment state. Mods define mount tuning; the engine only
+    // supplies attachment, player-input forwarding, collision and camera plumbing.
+    let mountedEntityId = null;
+    let mountConfig = { seatY: 1.0, speed: 5.6, canJump: false, jumpMultiplier: 1, cameraHeight: 1.25, radius: 0.42, height: 1.35, yawOffset: 0 };
+    let mountVerticalVelocity = 0;
+    let mountGrounded = true;
+    let mountPreviousFlying = false;
+    let lastMountInputEvent = 0;
+
+    const PLACE_COOLDOWN_MS = 90;
+    const BREAK_COOLDOWN_MS = 120;
+    let thirdPerson = false;
+    let remoteTarget = null;
+
+    const aimDirection = new THREE.Vector3();
+    const aimPosition = new THREE.Vector3();
+    function getAimTarget() {
+      camera.getWorldDirection(aimDirection);
+      const origin = camera.position;
+      let gx = Math.floor(origin.x), gy = Math.floor(origin.y), gz = Math.floor(origin.z);
+      const sx = aimDirection.x >= 0 ? 1 : -1;
+      const sy = aimDirection.y >= 0 ? 1 : -1;
+      const sz = aimDirection.z >= 0 ? 1 : -1;
+      const dx = aimDirection.x === 0 ? Infinity : Math.abs(1 / aimDirection.x);
+      const dy = aimDirection.y === 0 ? Infinity : Math.abs(1 / aimDirection.y);
+      const dz = aimDirection.z === 0 ? Infinity : Math.abs(1 / aimDirection.z);
+      let tx = aimDirection.x === 0 ? Infinity : (aimDirection.x > 0 ? gx + 1 - origin.x : origin.x - gx) / Math.abs(aimDirection.x);
+      let ty = aimDirection.y === 0 ? Infinity : (aimDirection.y > 0 ? gy + 1 - origin.y : origin.y - gy) / Math.abs(aimDirection.y);
+      let tz = aimDirection.z === 0 ? Infinity : (aimDirection.z > 0 ? gz + 1 - origin.z : origin.z - gz) / Math.abs(aimDirection.z);
+      let traveled = 0, nx = 0, ny = 0, nz = 0;
+      for (let i = 0; i < 64 && traveled <= 7.5; i++) {
+        if (worldBlocks.has(blockKey(gx,gy,gz))) {
+          return { hit:true, breakPos:[gx,gy,gz], placePos:[gx+nx,Math.max(0,gy+ny),gz+nz] };
+        }
+        const next = Math.min(tx,ty,tz);
+        if (!Number.isFinite(next)) break;
+        traveled = next;
+        nx = ny = nz = 0;
+        if (tx <= next + 1e-10) { gx += sx; tx += dx; nx = -sx; }
+        if (ty <= next + 1e-10) { gy += sy; ty += dy; if (nx === 0 && ny === 0 && nz === 0) ny = -sy; }
+        if (tz <= next + 1e-10) { gz += sz; tz += dz; if (nx === 0 && ny === 0 && nz === 0) nz = -sz; }
+      }
+      const p = aimPosition.copy(origin).addScaledVector(aimDirection, 3.2);
+      const px = Math.round(p.x - 0.5);
+      const py = Math.max(0, Math.round(p.y - 0.5));
+      const pz = Math.round(p.z - 0.5);
+      return { hit:false, breakPos:null, placePos:[px,py,pz] };
+    }
+
+    function triggerPlace() {
+      if (generationBusy) return;
+      const now = performance.now();
+      if (now - player.lastPlaceTime < PLACE_COOLDOWN_MS) return;
+      player.lastPlaceTime = now;
+      const t = getAimTarget();
+      const [x, y, z] = t.placePos;
+      if (setBlockLocal(x, y, z, selectedBlockId, true, true)) {
+        if (!p2pConnected || isHost) {
+          player.score += 1;
+          updateScoreUI();
+        }
+      }
+    }
+
+    function triggerBreak() {
+      if (generationBusy) return;
+      const now = performance.now();
+      if (now - player.lastBreakTime < BREAK_COOLDOWN_MS) return;
+      player.lastBreakTime = now;
+      const t = getAimTarget();
+      if (t.hit && t.breakPos) {
+        removeBlockLocal(t.breakPos[0], t.breakPos[1], t.breakPos[2], true, true);
+      }
+    }
+
+    function toggleFly(force = null) {
+      player.flying = force !== null ? force : !player.flying;
+      if (player.flying) {
+        player.vel.y = 0;
+        SFX.flyWhoosh();
+      }
+      document.getElementById("btn-fly-toggle").classList.toggle("active", player.flying);
+      document.getElementById("btn-down").classList.toggle("hidden", !player.flying);
+      document.getElementById("mode-badge").textContent = player.flying ? "Volando" : "Caminar";
+    }
+
+    function setEmote(name) {
+      player.emote = name;
+      if (name) {
+        const idx = ["robot", "wave", "rhythm", "jump"].indexOf(name);
+        SFX.emoteChime(idx >= 0 ? idx : 0);
+        showToast(`Baile: ${name.toUpperCase()}`);
+      } else {
+        showToast("Baile detenido.");
+      }
+    }
+
+    function updateScoreUI() {
+      document.getElementById("score-label").textContent = `Colocados: ${player.score}`;
+    }
+
+    // =========================================================================
+    // 6. Controles táctiles (Joystick + Mirar) y teclado/ratón
+    // =========================================================================
+    const stick = { active: false, id: null, dx: 0, dy: 0 };
+    const stickZone = document.getElementById("stick-zone");
+    const stickKnob = document.getElementById("stick-knob");
+    const MAX_R = 38;
+
+    stickZone.addEventListener("touchstart", (e) => {
+      const t = e.changedTouches[0];
+      stick.active = true;
+      stick.id = t.identifier;
+      updateStick(t);
+    }, { passive: true });
+
+    stickZone.addEventListener("touchmove", (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === stick.id) updateStick(t);
+      }
+    }, { passive: true });
+
+    const endStick = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === stick.id) {
+          stick.active = false;
+          stick.id = null;
+          stick.dx = 0;
+          stick.dy = 0;
+          stickKnob.style.transform = "translate(0px, 0px)";
+        }
+      }
+    };
+    stickZone.addEventListener("touchend", endStick);
+    stickZone.addEventListener("touchcancel", endStick);
+
+    function updateStick(t) {
+      const rect = stickZone.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      let dx = t.clientX - cx;
+      let dy = t.clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > MAX_R) {
+        dx = (dx / dist) * MAX_R;
+        dy = (dy / dist) * MAX_R;
+      }
+      stickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      stick.dx = dx / MAX_R;
+      stick.dy = dy / MAX_R;
+    }
+
+    // Mirar táctil derecho
+    const lookZone = document.getElementById("look-zone");
+    let lookId = null;
+    let lastLookX = 0;
+    let lastLookY = 0;
+
+    lookZone.addEventListener("touchstart", (e) => {
+      const t = e.changedTouches[0];
+      lookId = t.identifier;
+      lastLookX = t.clientX;
+      lastLookY = t.clientY;
+    }, { passive: true });
+
+    lookZone.addEventListener("touchmove", (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookId) {
+          const dx = t.clientX - lastLookX;
+          const dy = t.clientY - lastLookY;
+          lastLookX = t.clientX;
+          lastLookY = t.clientY;
+          player.yaw -= dx * 0.0065;
+          player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - dy * 0.0065));
+        }
+      }
+    }, { passive: true });
+
+    const endLook = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookId) lookId = null;
+      }
+    };
+    lookZone.addEventListener("touchend", endLook);
+    lookZone.addEventListener("touchcancel", endLook);
+
+    // Botones táctiles
+    const held = { jump: false, down: false, place: false, break: false };
+    const btnJump = document.getElementById("btn-jump");
+    btnJump.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      const now = performance.now();
+      if (!mountedEntityId && now - player.lastJumpTap < 320) toggleFly();
+      player.lastJumpTap = now;
+      held.jump = true;
+      player.emote = null;
+    });
+    btnJump.addEventListener("touchend", () => { held.jump = false; });
+
+    const btnDown = document.getElementById("btn-down");
+    btnDown.addEventListener("touchstart", (e) => { e.preventDefault(); held.down = true; });
+    btnDown.addEventListener("touchend", () => { held.down = false; });
+
+    document.getElementById("btn-fly-toggle").addEventListener("click", () => toggleFly());
+    document.getElementById("btn-cam").addEventListener("click", (e) => {
+      thirdPerson = !thirdPerson;
+      e.currentTarget.textContent = thirdPerson ? "Vista: 3ª" : "Vista: 1ª";
+    });
+    document.getElementById("btn-audio").addEventListener("click", (e) => {
+      SFX.setEnabled(!SFX.isEnabled());
+      e.currentTarget.textContent = SFX.isEnabled() ? "SFX: ON" : "SFX: OFF";
+    });
+
+    const btnPlace = document.getElementById("btn-place");
+    btnPlace.addEventListener("touchstart", (e) => { e.preventDefault(); held.place = true; triggerPlace(); });
+    btnPlace.addEventListener("touchend", () => { held.place = false; });
+    btnPlace.addEventListener("mousedown", triggerPlace);
+
+    const btnBreak = document.getElementById("btn-break");
+    btnBreak.addEventListener("touchstart", (e) => { e.preventDefault(); held.break = true; triggerBreak(); });
+    btnBreak.addEventListener("touchend", () => { held.break = false; });
+    btnBreak.addEventListener("mousedown", triggerBreak);
+
+    // Rueda de emotes
+    const emoteBackdrop = document.getElementById("emote-wheel-backdrop");
+    document.getElementById("btn-emote").addEventListener("click", () => emoteBackdrop.classList.add("open"));
+    emoteBackdrop.addEventListener("click", (e) => {
+      if (e.target === emoteBackdrop) emoteBackdrop.classList.remove("open");
+    });
+    document.querySelectorAll(".emote-node[data-emote]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        setEmote(btn.dataset.emote);
+        emoteBackdrop.classList.remove("open");
+      });
+    });
+    document.getElementById("btn-emote-stop").addEventListener("click", () => {
+      setEmote(null);
+      emoteBackdrop.classList.remove("open");
+    });
+
+    // Teclado escritorio
+    const keys = {};
+    window.addEventListener("keydown", (e) => {
+      keys[e.code] = true;
+      if (e.code === "KeyF") toggleFly();
+      if (e.code === "KeyE") emoteBackdrop.classList.toggle("open");
+
+      if (e.code.startsWith("Digit")) {
+        const n = parseInt(e.code.replace("Digit", ""), 10) - 1;
+        const visibleBlocks=BLOCKS.filter(b=>b.inventory!==false);
+        if (n >= 0 && n < visibleBlocks.length) {
+          selectedBlockId = visibleBlocks[n].id;
+          document.querySelectorAll("#hotbar .slot").forEach((el, i) => el.classList.toggle("selected", i === n));
+        }
+      }
+    });
+    window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+
+    document.getElementById("btn-dismiss-portrait").addEventListener("click", () => {
+      document.getElementById("portrait-hint").classList.add("dismissed");
+    });
+
+    // =========================================================================
+    // 7. Multijugador P2P WebRTC DataChannel sin servidor (Host autoritativo)
+    // =========================================================================
+    const p2pModal = document.getElementById("p2p-modal");
+    const p2pDot = document.getElementById("p2p-dot");
+    const p2pStateLabel = document.getElementById("p2p-state-label");
+    const p2pModalBadge = document.getElementById("p2p-modal-badge");
+    const p2pDiag = document.getElementById("p2p-diag");
+
+    let pc = null;
+    let dc = null;
+    let isHost = true;
+    let p2pState = "inactivo"; // inactivo | conectando | conectado | cerrado
+    let p2pConnected = false;
+    let remoteInput = { mx: 0, mz: 0, yaw: 0, pitch: 0, jump: false, flying: false, down: false, emote: null };
+    const remoteVelocity = new THREE.Vector3();
+    const remoteSimPosition = new THREE.Vector3(0,0,6);
+    let remoteSimInitialized = false;
+    let remoteOnGround = true;
+
+    function setP2PState(state, diag = "") {
+      const wasConnected=p2pConnected;
+      p2pState = state;
+      p2pConnected = (state === "conectado");
+      if(p2pConnected&&!wasConnected)for(const entity of modEntities.values())entity._modelSynced=false;
+      p2pStateLabel.textContent = state;
+      p2pModalBadge.textContent = state;
+      const colors = {
+        inactivo: "bg-slate-400",
+        conectando: "bg-amber-400",
+        conectado: "bg-emerald-400",
+        cerrado: "bg-rose-500"
+      };
+      p2pDot.className = `w-2 h-2 rounded-full ${colors[state] || "bg-slate-400"}`;
+      if (diag) p2pDiag.textContent = diag;
+    }
+
+    function sendP2P(payload) {
+      if (!dc || dc.readyState !== "open") return;
+      try {
+        dc.send(JSON.stringify(payload));
+      } catch (err) {
+        p2pDiag.textContent = `Error envío: ${err.message}`;
+      }
+    }
+
+    function cleanupP2P(closeState = "cerrado") {
+      try { if (dc) dc.close(); } catch (_) {}
+      try { if (pc) pc.close(); } catch (_) {}
+      dc = null;
+      pc = null;
+      remoteAvatar.root.visible = false;
+      remoteSimInitialized = false;
+      remoteVelocity.set(0,0,0);
+      remoteOnGround = true;
+      remoteSimPosition.set(0,0,6);
+      remoteTarget = null;
+      setP2PState(closeState, "Conexión cerrada.");
+    }
+
+    function waitIceGathering(peer, timeoutMs = 2500) {
+      return new Promise((resolve) => {
+        if (!peer || peer.iceGatheringState === "complete") return resolve();
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          peer.removeEventListener("icegatheringstatechange", onState);
+          resolve();
+        };
+        const onState = () => {
+          if (peer.iceGatheringState === "complete") finish();
+        };
+        const timer = setTimeout(finish, timeoutMs);
+        peer.addEventListener("icegatheringstatechange", onState);
+      });
+    }
+
+    function attachChannel(channel) {
+      dc = channel;
+      dc.onopen = () => {
+        if(isHost) for(const entity of modEntities.values()) entity._modelSynced=false;
+        setP2PState("conectado", "Canal P2P abierto.");
+        SFX.connectTone();
+        showToast("¡Conectado por P2P!");
+        if (isHost) {
+          // Send hand-built edits first; the guest then deterministically recreates generated terrain.
+          const syncBlocks = [];
+          worldBlocks.forEach((v, k) => {
+            if (currentWorldSeed && generatedCells.has(k)) return;
+            const [x, y, z] = k.split(",").map(Number);
+            syncBlocks.push([x,y,z,v.type]);
+          });
+          for (let i=0;i<syncBlocks.length;i+=100) sendP2P({t:"block_batch",blocks:syncBlocks.slice(i,i+100)});
+          if (currentWorldSeed) sendP2P({ t: "world_seed", seedText: currentWorldSeed, version: 2, safePlayers: currentWorldSafePlayers || [] });
+        }
+      };
+      dc.onclose = () => cleanupP2P("cerrado");
+      dc.onerror = () => setP2PState("cerrado", "Error en DataChannel.");
+      dc.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (isHost) {
+            if (msg.t === "input" && msg.data && Number.isFinite(msg.data.mx) && Number.isFinite(msg.data.mz) && Number.isFinite(msg.data.yaw)) {
+              remoteInput = { mx: Math.max(-1,Math.min(1,msg.data.mx)), mz: Math.max(-1,Math.min(1,msg.data.mz)), yaw: msg.data.yaw, pitch: Number(msg.data.pitch)||0, jump: !!msg.data.jump, down: !!msg.data.down, flying: !!msg.data.flying, emote: typeof msg.data.emote === "string" ? msg.data.emote.slice(0,24) : null };
+              if (!remoteSimInitialized) {
+                const rp = msg.pos && [msg.pos.x,msg.pos.y,msg.pos.z].every(Number.isFinite) ? msg.pos : {x:0,y:0,z:6};
+                remoteSimPosition.set(Math.max(-79.68,Math.min(79.68,rp.x)),Math.max(0,Math.min(48,rp.y)),Math.max(-79.68,Math.min(79.68,rp.z)));
+                if (overlapsSolidAt(remoteSimPosition)) remoteSimPosition.set(0,0,6);
+                remoteSimInitialized = true;
+              }
+            }
+            if (msg.t === "req_add") {
+              if (setBlockLocal(msg.x, msg.y, msg.z, msg.type, false, true)) {
+                player.score += 1;
+                updateScoreUI();
+              }
+            }
+            if (msg.t === "req_add_batch" && Array.isArray(msg.blocks) && msg.blocks.length <= 100) {
+              const accepted=[];
+              for(const item of msg.blocks){if(!Array.isArray(item)||item.length!==4)continue;const [x,y,z,type]=item;if([x,y,z,type].every(Number.isInteger)&&isInsideBaseplateCell(x,z)&&y>=0&&y<=48&&BLOCKS.some(b=>b.id===type)&&setBlockLocal(x,y,z,type,false,false,false,true))accepted.push(item);}
+              if(blockRenderDirty)rebuildBlockInstances();
+              if(accepted.length){sendP2P({t:"block_batch",blocks:accepted});player.score+=accepted.length;updateScoreUI();}
+            }
+            if (msg.t === "req_rem") removeBlockLocal(msg.x, msg.y, msg.z, false, true);
+          } else {
+            if (msg.t === "snap") {
+              // Host autoritativo envía estado del invitado (local aquí) y del anfitrión (remoto aquí)
+              player.pos.set(msg.peer.x, msg.peer.y, msg.peer.z);
+              player.score = msg.score;
+              updateScoreUI();
+              remoteTarget = msg.host;
+              remoteAvatar.root.visible = true;
+              if (Array.isArray(msg.entities)) applyEntitySnapshot(msg.entities);
+            }
+            if (msg.t === "block_add") setBlockLocal(msg.x, msg.y, msg.z, msg.type, false, true, true);
+            if (msg.t === "block_batch" && Array.isArray(msg.blocks) && msg.blocks.length <= 100) {
+              for (const item of msg.blocks) {
+                if (!Array.isArray(item) || item.length !== 4) continue;
+                const [x,y,z,type] = item;
+                if ([x,y,z,type].every(Number.isInteger) && isInsideBaseplateCell(x,z) && y>=0 && y<=48 && BLOCKS.some(b=>b.id===type)) {
+                  setBlockLocal(x,y,z,type,false,false,true,true);
+                }
+              }
+              if (blockRenderDirty) rebuildBlockInstances();
+            }
+            if (msg.t === "block_rem") removeBlockLocal(msg.x, msg.y, msg.z, false, true);
+            if (msg.t === "world_seed" && typeof msg.seedText === "string") {
+              document.getElementById("world-seed").value = msg.seedText.slice(0,48);
+              generateProceduralWorld(msg.seedText.slice(0,48), Array.isArray(msg.safePlayers) ? msg.safePlayers : null);
+            }
+          }
+        } catch (_) {}
+      };
+    }
+
+    function createPeerConnection() {
+      if (typeof RTCPeerConnection === "undefined") {
+        throw new Error("RTCPeerConnection no disponible en este entorno.");
+      }
+      const conn = new RTCPeerConnection({
+        iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
+      });
+      conn.onconnectionstatechange = () => {
+        const st = conn.connectionState;
+        if (st === "connected") setP2PState("conectado", "WebRTC conectado.");
+        else if (st === "failed" || st === "disconnected" || st === "closed") setP2PState("cerrado", `Estado: ${st}`);
+      };
+      return conn;
+    }
+
+    document.getElementById("btn-p2p").addEventListener("click", () => p2pModal.classList.replace("hidden", "flex"));
+    document.getElementById("btn-p2p-close").addEventListener("click", () => p2pModal.classList.replace("flex", "hidden"));
+    document.getElementById("btn-p2p-reset").addEventListener("click", () => cleanupP2P("inactivo"));
+
+    document.getElementById("btn-role-host").addEventListener("click", () => {
+      isHost = true;
+      document.getElementById("panel-host").classList.remove("hidden");
+      document.getElementById("panel-join").classList.add("hidden");
+      p2pDiag.textContent = "Rol: Anfitrión autoritativo.";
+    });
+    document.getElementById("btn-role-join").addEventListener("click", () => {
+      isHost = false;
+      document.getElementById("panel-host").classList.add("hidden");
+      document.getElementById("panel-join").classList.remove("hidden");
+      p2pDiag.textContent = "Rol: Invitado.";
+    });
+
+    document.getElementById("btn-host-offer").addEventListener("click", async () => {
+      try {
+        cleanupP2P("conectando");
+        isHost = true;
+        pc = createPeerConnection();
+        const channel = pc.createDataChannel("baseplate", { ordered: true });
+        attachChannel(channel);
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        p2pDiag.textContent = "Recolectando ICE (máx 2.5s)...";
+        await waitIceGathering(pc, 2500);
+        const b64 = encodeB64(pc.localDescription);
+        document.getElementById("host-offer-out").value = b64;
+        p2pDiag.textContent = "Oferta lista. Cópiala y envíala al Invitado.";
+      } catch (err) {
+        setP2PState("cerrado", `Error oferta: ${err.message}`);
+      }
+    });
+
+    document.getElementById("btn-host-accept-answer").addEventListener("click", async () => {
+      try {
+        if (!pc) return showToast("Primero genera una oferta.");
+        const raw = document.getElementById("host-answer-in").value;
+        const ans = decodeB64(raw);
+        await pc.setRemoteDescription(new RTCSessionDescription(ans));
+        setP2PState("conectando", "Respuesta aplicada. Conectando...");
+      } catch (err) {
+        setP2PState("cerrado", `Error respuesta: ${err.message}`);
+      }
+    });
+
+    document.getElementById("btn-join-answer").addEventListener("click", async () => {
+      try {
+        cleanupP2P("conectando");
+        isHost = false;
+        const raw = document.getElementById("join-offer-in").value;
+        const offer = decodeB64(raw);
+        pc = createPeerConnection();
+        pc.ondatachannel = (ev) => attachChannel(ev.channel);
+        await pc.setRemoteDescription(new RTCSessionDescription(offer));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        p2pDiag.textContent = "Recolectando ICE (máx 2.5s)...";
+        await waitIceGathering(pc, 2500);
+        const b64 = encodeB64(pc.localDescription);
+        document.getElementById("join-answer-out").value = b64;
+        p2pDiag.textContent = "Respuesta lista. Cópiala y envíala al Anfitrión.";
+      } catch (err) {
+        setP2PState("cerrado", `Error al responder: ${err.message}`);
+      }
+    });
+
+    document.getElementById("btn-copy-offer").addEventListener("click", () => safeCopyText(document.getElementById("host-offer-out").value, p2pDiag));
+    document.getElementById("btn-copy-answer").addEventListener("click", () => safeCopyText(document.getElementById("join-answer-out").value, p2pDiag));
+
+    // =========================================================================
+    // 8. Bucle principal (Física, ~25 Hz P2P, Partículas y Render)
+    // =========================================================================
+    let lastFrame = performance.now();
+    let lastNetTick = 0;
+    const NET_INTERVAL_MS = 40; // ~25 Hz
+
+    const PLAYER_RADIUS = 0.32;
+    const PLAYER_HEIGHT = 1.8;
+    function overlapsSolidAt(pos) {
+      const minX = Math.floor(pos.x - PLAYER_RADIUS), maxX = Math.floor(pos.x + PLAYER_RADIUS);
+      const minY = Math.floor(pos.y + 0.001), maxY = Math.floor(pos.y + PLAYER_HEIGHT - 0.001);
+      const minZ = Math.floor(pos.z - PLAYER_RADIUS), maxZ = Math.floor(pos.z + PLAYER_RADIUS);
+      for (let x = minX; x <= maxX; x++) for (let y = minY; y <= maxY; y++) for (let z = minZ; z <= maxZ; z++) {
+        if (worldBlocks.has(blockKey(x, y, z))) {
+          if (pos.x + PLAYER_RADIUS > x && pos.x - PLAYER_RADIUS < x + 1 &&
+              pos.y + PLAYER_HEIGHT > y && pos.y < y + 1 &&
+              pos.z + PLAYER_RADIUS > z && pos.z - PLAYER_RADIUS < z + 1) return true;
+        }
+      }
+      return false;
+    }
+    function moveBodyAxis(pos, axis, amount) {
+      if (!amount) return false;
+      const steps = Math.max(1, Math.ceil(Math.abs(amount) / 0.18));
+      const increment = amount / steps;
+      let collided = false;
+      for (let i = 0; i < steps; i++) {
+        pos[axis] += increment;
+        if (overlapsSolidAt(pos)) {
+          pos[axis] -= increment;
+          collided = true;
+          break;
+        }
+      }
+      return collided;
+    }
+    const _moveForward = new THREE.Vector3();
+    const _moveRight = new THREE.Vector3();
+    const _moveWish = new THREE.Vector3();
+    function stepBody(pos, vel, input, dt, isLocal) {
+      const speed = (input.flying ? 9.5 : 5.6) * getModSpeedMultiplier();
+      const forward = _moveForward.set(-Math.sin(input.yaw), 0, -Math.cos(input.yaw));
+      const right = _moveRight.set(Math.cos(input.yaw), 0, -Math.sin(input.yaw));
+      const wish = _moveWish.set(0,0,0);
+      wish.addScaledVector(forward, -input.mz);
+      wish.addScaledVector(right, input.mx);
+      if (wish.lengthSq() > 1) wish.normalize();
+      vel.x = wish.x * speed;
+      vel.z = wish.z * speed;
+      if (input.flying) {
+        vel.y = 0;
+        if (input.jump) vel.y += 6.2;
+        if (input.down) vel.y -= 6.2;
+      } else {
+        if (input.jump && (isLocal ? player.onGround : remoteOnGround)) vel.y = PLAYER_JUMP_SPEED;
+        vel.y -= WORLD_GRAVITY * dt;
+      }
+      const hitX = moveBodyAxis(pos, "x", vel.x * dt);
+      if (hitX) vel.x = 0;
+      const hitZ = moveBodyAxis(pos, "z", vel.z * dt);
+      if (hitZ) vel.z = 0;
+      const hitY = moveBodyAxis(pos, "y", vel.y * dt);
+      let grounded = false;
+      if (hitY) {
+        if (vel.y < 0) grounded = true;
+        vel.y = 0;
+      }
+      if (pos.y < 0) { pos.y = 0; vel.y = 0; grounded = true; }
+      // Keep the entire player collider within the baseplate, not just its center.
+      const limit = BASEPLATE_SIZE / 2 - PLAYER_RADIUS;
+      pos.x = Math.max(-limit, Math.min(limit, pos.x));
+      pos.z = Math.max(-limit, Math.min(limit, pos.z));
+      if (isLocal) player.onGround = grounded || (!input.flying && Math.abs(pos.y) < 0.001 && vel.y === 0);
+      else remoteOnGround = grounded || (!input.flying && Math.abs(pos.y) < 0.001 && vel.y === 0);
+      return wish.length();
+    }
+
+    const _remoteLerpTarget = new THREE.Vector3();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastFrame) / 1000, 0.05);
+      lastFrame = now;
+      const timeSec = now * 0.001;
+
+      if (held.place) triggerPlace();
+      if (held.break) triggerBreak();
+
+      const mx = stick.dx + (keys["KeyD"] || keys["ArrowRight"] ? 1 : 0) - (keys["KeyA"] || keys["ArrowLeft"] ? 1 : 0);
+      const mz = stick.dy + (keys["KeyS"] || keys["ArrowDown"] ? 1 : 0) - (keys["KeyW"] || keys["ArrowUp"] ? 1 : 0);
+      const localInput = {
+        mx: Math.max(-1, Math.min(1, mx)),
+        mz: Math.max(-1, Math.min(1, mz)),
+        yaw: player.yaw,
+        pitch: player.pitch,
+        jump: held.jump || !!keys["Space"],
+        down: held.down || !!keys["ShiftLeft"],
+        flying: player.flying,
+        emote: player.emote
+      };
+
+      let moveMag = 0;
+      if (mountedEntityId) {
+        const mount=modEntities.get(mountedEntityId);
+        if(!mount) clearPlayerMount('entity-missing');
+        else if(!generationBusy) {
+          if(recoverEntityFromSolid(mount.root.position,mountConfig.radius,mountConfig.height)){
+            mountVerticalVelocity=0;mountGrounded=false;mount.velocity.set(0,0,0);
+          }
+          const forward=new THREE.Vector3(-Math.sin(player.yaw),0,-Math.cos(player.yaw));
+          const right=new THREE.Vector3(Math.cos(player.yaw),0,-Math.sin(player.yaw));
+          const wish=new THREE.Vector3().addScaledVector(forward,-localInput.mz).addScaledVector(right,localInput.mx);
+          if(wish.lengthSq()>1) wish.normalize();
+          const speed=mountConfig.speed;
+          const vx=wish.x*speed, vz=wish.z*speed;
+          const nx=Math.max(-79.4,Math.min(79.4,mount.root.position.x+vx*dt));
+          const nz=Math.max(-79.4,Math.min(79.4,mount.root.position.z+vz*dt));
+          if(!entitySolidAt(nx,mount.root.position.y,nz,mountConfig.radius,mountConfig.height)) mount.root.position.x=nx;
+          if(!entitySolidAt(mount.root.position.x,mount.root.position.y,nz,mountConfig.radius,mountConfig.height)) mount.root.position.z=nz;
+          if(wish.lengthSq()>.001) mount.root.rotation.y=Math.atan2(wish.x,wish.z)+mountConfig.yawOffset;
+          if(localInput.jump&&mountGrounded&&mountConfig.canJump){mountVerticalVelocity=PLAYER_JUMP_SPEED*mountConfig.jumpMultiplier;mountGrounded=false;}
+          mountVerticalVelocity-=WORLD_GRAVITY*dt;
+          const nextY=mount.root.position.y+mountVerticalVelocity*dt;
+          if(nextY>mount.root.position.y&&entitySolidAt(mount.root.position.x,nextY,mount.root.position.z,mountConfig.radius,mountConfig.height)) mountVerticalVelocity=0;
+          else mount.root.position.y=nextY;
+          const floor=entityStandFloor(Math.floor(mount.root.position.x),Math.floor(mount.root.position.z),Math.max(0,mount.root.position.y),mountConfig.radius,mountConfig.height);
+          if(floor!==null&&mountVerticalVelocity<=0&&mount.root.position.y<=floor+.04){mount.root.position.y=floor;mountVerticalVelocity=0;mountGrounded=true;} else mountGrounded=false;
+          if(mount.root.position.y<0){mount.root.position.y=0;mountVerticalVelocity=0;mountGrounded=true;}
+          mount.velocity.set(vx,0,vz);
+          player.pos.set(mount.root.position.x,mount.root.position.y+mountConfig.seatY,mount.root.position.z);
+          player.onGround=mountGrounded; player.vel.set(0,0,0); moveMag=wish.length();
+          if(now-lastMountInputEvent>65){lastMountInputEvent=now;emitModEvent('player.mountInput',{entityId:mount.id,mx:localInput.mx,mz:localInput.mz,jump:!!localInput.jump,yaw:player.yaw,move:moveMag});}
+        }
+      } else {
+        moveMag = generationBusy ? 0 : stepBody(player.pos, player.vel, localInput, dt, true);
+      }
+
+      // Pasos procedurales
+      if (!player.flying && moveMag > 0.25 && player.pos.y <= 0.02 && now - player.lastStepTime > 340) {
+        player.lastStepTime = now;
+        SFX.step();
+      }
+
+      // FOV sutil al volar/moverse
+      const targetFov = player.flying ? 84 : (moveMag > 0.3 ? 77 : 74);
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8);
+      camera.updateProjectionMatrix();
+
+      // Cámara 1ª o 3ª persona
+      const eyePos = new THREE.Vector3(player.pos.x, player.pos.y + (mountedEntityId ? mountConfig.cameraHeight : 1.62), player.pos.z);
+      if (thirdPerson) {
+        const back = new THREE.Vector3(Math.sin(player.yaw) * (mountedEntityId ? 5.0 : 3.8), mountedEntityId ? 1.8 : 1.3, Math.cos(player.yaw) * (mountedEntityId ? 5.0 : 3.8));
+        camera.position.copy(player.pos).add(back);
+        camera.lookAt(eyePos);
+        localAvatar.root.visible = true;
+      } else {
+        camera.position.copy(eyePos);
+        camera.rotation.order = "YXZ";
+        camera.rotation.y = player.yaw;
+        camera.rotation.x = player.pitch;
+        localAvatar.root.visible = false;
+      }
+
+      localAvatar.root.position.copy(player.pos);
+      localAvatar.root.rotation.y = player.yaw;
+      animateAvatar(localAvatar, timeSec, player.emote, moveMag);
+
+      // Remoto interpolado
+      if (remoteTarget && remoteAvatar.root.visible) {
+        remoteAvatar.root.position.lerp(_remoteLerpTarget.set(remoteTarget.x, remoteTarget.y, remoteTarget.z), Math.min(1, dt * 14));
+        remoteAvatar.root.rotation.y = remoteTarget.yaw || 0;
+        animateAvatar(remoteAvatar, timeSec, remoteTarget.emote, 0.5);
+      }
+
+      // Fantasma de colocación
+      const aim = getAimTarget();
+      ghostMesh.position.set(aim.placePos[0] + 0.5, aim.placePos[1] + 0.5, aim.placePos[2] + 0.5);
+      ghostMesh.visible = true;
+
+      // Partículas
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          particles.splice(i, 1);
+          p.active = false;
+          if (particlePool.length < PARTICLE_POOL_LIMIT) particlePool.push(p);
+          continue;
+        }
+        p.vel.y -= 12 * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.scale.setScalar(Math.max(0.01, p.life * 1.8));
+      }
+
+      // Red P2P a ~25 Hz
+      if (p2pConnected && now - lastNetTick >= NET_INTERVAL_MS) {
+        lastNetTick = now;
+        if (isHost) {
+          if (!generationBusy) stepBody(remoteSimPosition, remoteVelocity, remoteInput, NET_INTERVAL_MS / 1000, false);
+          remoteTarget = { x: remoteSimPosition.x, y: remoteSimPosition.y, z: remoteSimPosition.z, yaw: remoteInput.yaw, emote: remoteInput.emote };
+          const peerPos = remoteSimPosition;
+          remoteAvatar.root.visible = true;
+          sendP2P({
+            t: "snap",
+            score: player.score,
+            host: { x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw, emote: player.emote },
+            peer: { x: peerPos.x, y: peerPos.y, z: peerPos.z },
+            entities: [...modEntities.values()].map(e=>{const snap=modEntitySnapshot(e,!e._modelSynced);e._modelSynced=true;return snap;})
+          });
+        } else {
+          sendP2P({ t: "input", data: localInput, pos: { x: player.pos.x, y: player.pos.y, z: player.pos.z } });
+        }
+      }
+
+      tickModEntities(dt, timeSec);
+      tickModBuildQueue(now);
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 9. Procedural world, downloadable AI guide and sandboxed HTML mods
+    // =========================================================================
+    const worldTools = document.getElementById("world-tools");
+    document.getElementById("btn-world-tools").addEventListener("click", () => worldTools.classList.replace("hidden", "flex"));
+    document.getElementById("btn-world-close").addEventListener("click", () => worldTools.classList.replace("flex", "hidden"));
+    worldTools.addEventListener("click", e => { if (e.target === worldTools) worldTools.classList.replace("flex", "hidden"); });
+
+    function hashSeed(text) {
+      let h = 2166136261;
+      for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+      return h >>> 0;
+    }
+    function seededRandom(seed) {
+      let a = seed >>> 0;
+      return () => { a += 0x6D2B79F5; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    }
+    const generatedCells = new Set();
+    let currentWorldSeed = null;
+    let currentWorldSafePlayers = null;
+    let generationBusy = false;
+    async function generateProceduralWorld(seedText, safePlayers = null) {
+      if (generationBusy) return;
+      generationBusy = true;
+      const status = document.getElementById("world-gen-status");
+      currentWorldSeed = null;
+      currentWorldSafePlayers = null;
+      const protectedPlayers = Array.isArray(safePlayers) ? safePlayers.filter(p => p && [p.x,p.y,p.z].every(Number.isFinite)) : [{x:player.pos.x,y:player.pos.y,z:player.pos.z}, ...(remoteSimInitialized ? [{x:remoteSimPosition.x,y:remoteSimPosition.y,z:remoteSimPosition.z}] : [])];
+      if (generatedCells.size) {
+        for (const key of generatedCells) {
+          const entry = worldBlocks.get(key);
+          if (entry?.light) { scene.remove(entry.light); dynamicBlockLights = Math.max(0, dynamicBlockLights - 1); }
+          worldBlocks.delete(key);
+        }
+        generatedCells.clear();
+        rebuildBlockInstances();
+      }
+      const seed = hashSeed(seedText || "BASEPLATE");
+      const rand = seededRandom(seed);
+      const ops = [];
+      const occupied = new Set(worldBlocks.keys());
+      const safe = (x,z) => x >= -78 && x <= 77 && z >= -78 && z <= 77;
+      const put = (x,y,z,type) => {
+        if (!safe(x,z) || y < 0 || y > 30) return;
+        if (protectedPlayers.some(p => playerOverlapsCell(p,x,y,z))) return;
+        const k = blockKey(x,y,z); if (occupied.has(k)) return;
+        occupied.add(k); ops.push([x,y,z,type]);
+      };
+      // Rich seeded terrain: layered fractal noise, rolling hills, ridgelines, a winding lowland and distinct clearings.
+      // Heights remain modest enough for the existing player physics and 48-block world ceiling.
+      const heights = new Map();
+      const lattice = (gx, gz, salt=0) => {
+        let n = Math.imul(gx + (seed & 65535) + salt, 374761393) ^ Math.imul(gz - (seed >>> 8) + salt * 17, 668265263);
+        n = Math.imul(n ^ (n >>> 13), 1274126177);
+        return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+      };
+      const smooth = t => t*t*(3-2*t);
+      const noise2 = (x,z,scale,salt=0) => {
+        const fx=x/scale, fz=z/scale, ix=Math.floor(fx), iz=Math.floor(fz);
+        const tx=smooth(fx-ix), tz=smooth(fz-iz);
+        const a=lattice(ix,iz,salt), b=lattice(ix+1,iz,salt), c=lattice(ix,iz+1,salt), d=lattice(ix+1,iz+1,salt);
+        return (a+(b-a)*tx)*(1-tz)+(c+(d-c)*tx)*tz;
+      };
+      const fbm = (x,z) => noise2(x,z,34,1)*0.52 + noise2(x,z,17,2)*0.27 + noise2(x,z,8,3)*0.14 + noise2(x,z,4,4)*0.07;
+      const riverZ = x => Math.sin((x + (seed % 97))*0.055)*10 + Math.sin(x*0.13)*3;
+      for (let x=-60; x<60; x++) for (let z=-60; z<60; z++) {
+        const dist=Math.hypot(x,z);
+        const broad=fbm(x,z);
+        const ridge=1-Math.abs(noise2(x+91,z-37,23,8)*2-1);
+        const riverDist=Math.abs(z-riverZ(x));
+        const spawnFade=Math.max(0,Math.min(1,(dist-8)/13));
+        let elevation=1 + (broad-0.48)*13 + (ridge-0.5)*3.2;
+        elevation -= Math.max(0,1-riverDist/5)*3.2;
+        elevation *= spawnFade;
+        const h=Math.max(1,Math.min(11,Math.round(elevation+1)));
+        heights.set(`${x},${z}`,h);
+        if (dist<7) continue;
+        const protectedColumn=protectedPlayers.some(p=>p.x+0.32>x&&p.x-0.32<x+1&&p.z+0.32>z&&p.z-0.32<z+1&&p.y<h&&p.y+1.8>0);
+        if(protectedColumn) continue;
+        const biomeNoise=noise2(x+400,z-200,29,11);
+        const stony=(h>=8 && ridge>0.64) || (biomeNoise>0.79 && h>=5);
+        for(let y=0;y<h;y++) {
+          let type= y===h-1 ? (stony ? 3 : 1) : (y>=h-3 ? 2 : (y%5===0 && h>=7 ? 3 : 2));
+          put(x,y,z,type);
+        }
+      }
+      // Winding stone trail follows the valley toward the landmark.
+      for(let t=0;t<=116;t++) {
+        const x=-58+t, z=Math.round(riverZ(x)+4);
+        if(!safe(x,z)) continue;
+        const h=heights.get(`${x},${z}`)??1;
+        put(x,h,z,3);
+      }
+      // Tree distribution follows lower, greener ground; varied crowns use the engine-only cutout leaves block.
+      for(let i=0;i<245;i++) {
+        const x=Math.floor(rand()*112)-56, z=Math.floor(rand()*112)-56;
+        const h=heights.get(`${x},${z}`)??1;
+        const riverGap=Math.abs(z-riverZ(x));
+        if(Math.hypot(x,z)<10 || riverGap<4 || (Math.abs(x-22)<11&&Math.abs(z-15)<9) || h>8) continue;
+        const trunk=3+Math.floor(rand()*3);
+        const treeProtected=protectedPlayers.some(p=>p.x+0.32>x-3&&p.x-0.32<x+4&&p.z+0.32>z-3&&p.z-0.32<z+4&&p.y<h+trunk+3&&p.y+1.8>h);
+        if(treeProtected) continue;
+        for(let y=0;y<trunk;y++) put(x,h+y,z,4);
+        const crownY=h+trunk-1;
+        for(let dx=-3;dx<=3;dx++) for(let dz=-3;dz<=3;dz++) for(let dy=-1;dy<=3;dy++) {
+          const shape=(dx*dx+dz*dz)*0.72 + Math.max(0,dy-1)*1.25 + Math.max(0,-dy)*0.8;
+          if(shape>9.2 || (Math.abs(dx)===3&&Math.abs(dz)===3&&dy>0)) continue;
+          if(rand()<0.10 && shape>4) continue;
+          put(x+dx,crownY+dy,z+dz,9);
+        }
+      }
+      // Small ruin/house landmark with plank floor, brick walls, glass windows and lanterns.
+      const hx=22,hz=15, base=(heights.get(`${hx},${hz}`) ?? 1);
+      const houseProtected = protectedPlayers.some(p => p.x + 0.32 > hx && p.x - 0.32 < hx+9 && p.z + 0.32 > hz && p.z - 0.32 < hz+7 && p.y < base+6 && p.y+1.8 > base);
+      if (!houseProtected) {
+        for(let x=0;x<9;x++) for(let z=0;z<7;z++) put(hx+x,base,hz+z,5);
+        for(let x=0;x<9;x++) for(let y=1;y<=4;y++) { if (x===4 && y<=2) continue; put(hx+x,base+y,hz,7); put(hx+x,base+y,hz+6,7); }
+        for(let z=1;z<6;z++) for(let y=1;y<=4;y++) { put(hx,base+y,hz+z,7); put(hx+8,base+y,hz+z,7); }
+        for(let x=1;x<8;x++) for(let z=1;z<6;z++) put(hx+x,base+5,hz+z,5);
+        put(hx+2,base+2,hz,6); put(hx+6,base+2,hz,6);
+        put(hx+2,base+1,hz+2,8); put(hx+6,base+1,hz+4,8);
+      }
+      status.textContent = `Generating ${ops.length.toLocaleString()} blocks… Players paused briefly to keep spawn areas clear.`;
+      let done=0;
+      try {
+        for(let i=0;i<ops.length;i+=160) {
+          const batch=ops.slice(i,i+160);
+          for(const [x,y,z,type] of batch) {
+            // Force is used only for deterministic generated terrain; the spawn clearing is kept empty.
+            if (setBlockLocal(x,y,z,type,false,false,true,true)) generatedCells.add(blockKey(x,y,z));
+          }
+          done += batch.length;
+          status.textContent = `Generating… ${Math.min(done,ops.length).toLocaleString()} / ${ops.length.toLocaleString()}`;
+          await new Promise(resolve=>setTimeout(resolve,0));
+        }
+        currentWorldSeed = seedText;
+        currentWorldSafePlayers = protectedPlayers.map(p => ({x:p.x,y:p.y,z:p.z}));
+        status.textContent = `World generated · seed ${seedText} · ${generatedCells.size.toLocaleString()} generated blocks.`;
+        showToast("Procedural world generated!");
+        if (isHost && p2pConnected) sendP2P({t:"world_seed",seedText,version:2,safePlayers:protectedPlayers});
+      } catch(err) {
+        status.textContent = `Generation stopped: ${err.message}`;
+      } finally {
+        if (blockRenderDirty) rebuildBlockInstances();
+        generationBusy=false;
+      }
+    }
+    document.getElementById("btn-generate-world").addEventListener("click", () => {
+      if (p2pConnected && !isHost) return showToast("Only the host can generate the shared world.");
+      const seed=document.getElementById("world-seed").value.trim().slice(0,48);
+      if (!seed) return showToast("Enter a world seed first.");
+      const safePlayers=[{x:player.pos.x,y:player.pos.y,z:player.pos.z}];
+      if (p2pConnected && remoteSimInitialized) safePlayers.push({x:remoteSimPosition.x,y:remoteSimPosition.y,z:remoteSimPosition.z});
+      generateProceduralWorld(seed,safePlayers);
+    });
+
+    const AI_MODDING_GUIDE = `# Baseplate P2P 3D — AI Modding Guide
+API version: 5 (backward-compatible with API v3 and v4 mods)
+
+## Design principle
+The engine provides general-purpose capabilities, NOT mandatory gameplay rules. Mods implement their own health, armor, damage, combat, hunger, crafting, quests, economy, abilities, teams, and progression. Do not assume those systems exist in the game. Use the primitives below to build them.
+
+## Runtime and security
+- Mods run in isolated HTML iframes. No same-origin access, network, filesystem, parent DOM, local storage, nested frames, or remote scripts.
+- Receive baseplate:init and send parent.postMessage({channel:"baseplate-mod",token,action,payload},"*"). Include the initialization token and a unique requestId. Replies arrive as baseplate:result.
+- Each mod is limited to 40 requests/second. Use batching and acknowledgements; do not send requests every frame.
+- API v5 adds namespaced storage, events, entity data/transforms/velocity/impulses, block queries and generic player mounting. Existing v3/v4 actions remain supported.
+- The host is authoritative for shared world edits and shared entities in P2P.
+
+## Request helper
+~~~js
+let token="", seq=1; const pending=new Map();
+addEventListener("message",e=>{
+ const m=e.data;
+ if(m?.type==="baseplate:init") token=m.token;
+ if(m?.type==="baseplate:result"&&pending.has(m.requestId)){
+  const p=pending.get(m.requestId); pending.delete(m.requestId);
+  m.ok?p.resolve(m.data):p.reject(new Error(m.error||"Request rejected"));
+ }
+ if(m?.type==="baseplate:event") onGameEvent?.(m.name,m.data);
+});
+function request(action,payload={}){return new Promise((resolve,reject)=>{
+ if(!token)return reject(new Error("Bridge not ready"));
+ const requestId="r"+(seq++); pending.set(requestId,{resolve,reject});
+ parent.postMessage({channel:"baseplate-mod",token,action,payload:{...payload,requestId}},"*");
+ setTimeout(()=>{if(pending.has(requestId)){pending.delete(requestId);reject(new Error("Timeout: "+action));}},5000);
+});}
+~~~
+
+## World queries and edits
+- world.getInfo {} returns bounds, block registry/count, player and entity counts, API version.
+- world.getBlock {x,y,z} returns {x,y,z,type,solid}; type 0 means empty. world.getBlocks {positions:[{x,y,z},...]} returns {blocks:[...]} (max 256 positions/request).
+- world.raycast {origin:{x,y,z},direction:{x,y,z},maxDistance?} checks blocks and approximate entity boxes, returning the nearest hit.
+- entity.queryRadius {x,y,z,radius?,kind?} returns nearby mod entities sorted by distance.
+- blocks.register {name,color} registers a mod-owned block and returns {block:{id,name}}. Registered mod blocks appear in the separate 🎒 Mod blocks bag, never in the vanilla hotbar. Register blocks before placing them. Limit: 96 total block definitions.
+- world.addBlock {x,y,z,type}, world.removeBlock {x,y,z}, world.addBlocks {blocks:[...]} and world.removeBlocks {positions:[{x,y,z},...]} (max 100 edits/request). Batch APIs reduce bridge traffic. Requests over 40/second are explicitly rejected; they are never silently dropped.
+- world.enqueueBuild {label?,blocks:[...]} accepts 1–10,000 blocks/job; 20,000 pending total. Returns {job,jobId,id}. Jobs process over time and emit baseplate:build-progress. Use world.buildStatus, world.pauseBuild, world.resumeBuild, world.cancelBuild. Jobs are host-only in P2P.
+
+## Player and mounting
+- player.getInfo {} returns nested and flat position, yaw/pitch, velocity, flying/onGround, score and mount state.
+- player.setSpeed {multiplier} applies a bounded movement modifier (0.5–2.5), removed when the mod unloads.
+- player.mount {id,profile?} attaches the local player to a mod entity. Profile: seatY (0.2–3), speed (0–16), canJump, jumpMultiplier (0.25–2), cameraHeight (0.5–2.5), radius (0.2–1.5), height (0.5–3), yawOffset (-6.28..6.28). Engine supplies rider attachment, player movement input, collision, gravity, optional jump and camera follow. Mods choose the profile and implement their own riding rules.
+- player.dismount {} detaches the player.
+- entity.configureMount {id,profile} stores a default profile for that entity. Mounting supports one local rider and one seat offset. It is explicitly disabled during P2P sessions until rider synchronization is implemented. There are no multiple passengers, seat reservations or vehicle suspension.
+
+## Entity primitives
+- entity.spawn {kind,x,y,z,yaw?,color?,name?,model?} supports dog, car, npc, crate; maximum 40 live entities. Models support up to 128 cuboid parts, dimensions 0.04–6, X/Z offsets ±6, Y -1..5, face colors/patterns/16×16 pixel textures and basic part animations.
+- entity.list {} returns snapshots. entity.remove {id} removes an entity owned by this mod.
+- Entity ray hits use approximate bounding boxes, not the exact voxel mesh. Use them for interaction/combat targeting and add your own game rules.
+- entity.command retains v4 commands: follow, stay, sit, patrol, moveTo, walkTo, jump, fetch, drive, park, stop. Dog/NPC A* is four-directional, max 1,400 expanded nodes/replan, can route around walls and step up one block. Cars still use basic chase behavior.
+- entity.setTransform {id,x?,y?,z?,yaw?} directly positions/rotates an owned entity within world bounds. It is not swept collision.
+- entity.setVelocity {id,x,y,z} sets linear velocity (components bounded to ±20); entity.applyImpulse {id,x,y,z} adds a bounded impulse (components ±12). These enable simple mod-defined motion, but are not a full rigid-body solver.
+- entity.setData {id,key,value} and entity.getData {id,key} store custom JSON data on an entity, namespaced to its owning mod. Key <=48 chars; total data <=8 KB/entity. Runtime-only; not automatically synced or persisted.
+
+## Mod-owned storage
+- mod.storage.get {key} returns {value,found}; mod.storage.set {key,value}; mod.storage.delete {key}; mod.storage.keys {}.
+- Keys <=64 chars; total store <=32 KB. Stored by mod filename and persists across normal page reloads when browser storage is available. It is private to the mod; do not store secrets.
+
+## Events
+- events.subscribe {events:["entity.spawned","entity.removed","player.mounted","player.dismounted","player.mountInput",...]}; events.emit {name,data} sends a JSON-safe custom event to other subscribed mods. Custom event names must not use the reserved entity., player. or world. prefixes.
+- Event names must match [a-z][a-z0-9:._-]{0,63}. Payloads must be JSON-safe and <=32 KB.
+- Events arrive as message data with type baseplate:event, name, data and time. The event bus is local to the current game page; events are not automatically forwarded over P2P.
+- Engine events: world.blockAdded {x,y,z,type} and world.blockRemoved {x,y,z,type} fire after local block changes (including accepted multiplayer updates); entity.spawned, entity.removed, player.mounted, player.dismounted and player.mountInput. The engine does NOT emit entity.damaged; a combat mod implements damage and emits its own events, such as combat:damaged.
+- player.mountInput is emitted about 15 times/second while mounted. Keep handlers lightweight.
+
+## Effects
+- effects.burst {x,y,z,color,count} creates a bounded particle burst (max 20; color #RRGGBB).
+
+## Implementing gameplay systems in mods
+The engine intentionally does NOT provide built-in health, damage, armor, death, weapons, inventory, crafting, hunger, stamina, quests, currency, teams or skill trees. Implement them inside mods using entity data, mod storage, events, entity primitives, world queries, effects and custom UI. A combat mod can store health/maxHealth/armor/cooldowns, calculate damage itself, then emit combat:damaged and combat:defeated. Another mod can define entirely different rules.
+
+## Limits and compatibility
+- 40 bridge requests/second per mod; avoid per-frame request loops.
+- 40 entities globally; custom models max 128 parts each.
+- setTransform is an immediate transform change, not swept collision. Generic velocity/impulse is not a complete rigid-body simulation.
+- Existing dog/NPC navigation owns their movement and may override manual velocity while navigation is active.
+- Mounting is currently disabled during P2P sessions; local rider synchronization has not been implemented.
+- Mod removal cleans up its entities, build jobs, speed modifiers, event subscriptions and runtime state. Mod-wide storage remains in this browser and is not synchronized to other players.
+- No arbitrary file access, remote assets, external scripts or network fetches.
+
+## Quality requirements
+1. Implement promised gameplay in the mod; never pretend an unavailable system exists.
+2. Treat engine functions as primitives and own gameplay rules in the mod.
+3. Use host authority for shared mutations; verify multiplayer behavior.
+4. Batch requests, bound loops and keep controls responsive on phone portrait and landscape.
+5. Clean up timers/listeners and handle rejected requests visibly.
+6. For long builds, show real in-world progress and support pause/resume/cancel.
+7. Test every major control in the actual game and report exactly what was tested.
+`;
+    document.getElementById("btn-download-guide").addEventListener("click", () => {
+      const blob=new Blob([AI_MODDING_GUIDE],{type:"text/markdown;charset=utf-8"});
+      const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download="BASEPLATE_AI_MODDING_GUIDE.md"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1500);
+      showToast("AI Modding Guide downloaded.");
+    });
+
+
+    // =========================================================================
+    // Mod runtime v2: persistent 3D entities, commands, batch edits and snapshots
+    // =========================================================================
+    const modEntities = new Map();
+    const modBuildJobs = new Map();
+    const modDataStores = new Map();
+    const modEventSubscriptions = new Map();
+    const MOD_DATA_LIMIT = 32768;
+
+    function safeJsonClone(value) {
+      try { const raw=JSON.stringify(value); if(raw===undefined || raw.length>MOD_DATA_LIMIT) return null; return JSON.parse(raw); }
+      catch(_) { return null; }
+    }
+    function emitModEvent(name, data={}) {
+      const eventName=String(name||'').slice(0,64);
+      if(!/^[a-z][a-z0-9:._-]{0,63}$/i.test(eventName)) return;
+      const safeData=safeJsonClone(data) ?? {};
+      for(const [modId,events] of modEventSubscriptions) {
+        if(!events.has(eventName)) continue;
+        const mod=activeMods.get(modId);
+        if(!mod?.frame?.contentWindow) continue;
+        try { mod.frame.contentWindow.postMessage({type:'baseplate:event',token:mod.token,name:eventName,data:safeData,time:performance.now()},'*'); } catch(_) {}
+      }
+    }
+    function getModStore(modId) {
+      if(!modDataStores.has(modId)) modDataStores.set(modId,{});
+      return modDataStores.get(modId);
+    }
+    function persistModStore(modId) {
+      const mod=activeMods.get(modId); const store=getModStore(modId);
+      try { localStorage.setItem('baseplate.moddata.'+(mod?.storageKey||modId),JSON.stringify(store)); } catch(_) {}
+    }
+    function clearPlayerMount(reason='dismounted') {
+      if(!mountedEntityId) return false;
+      const e=modEntities.get(mountedEntityId);
+      if(e) {
+        const side=1.05;
+        const nx=e.root.position.x+Math.cos(e.root.rotation.y)*side;
+        const nz=e.root.position.z-Math.sin(e.root.rotation.y)*side;
+        if(!entitySolidAt(nx,e.root.position.y,nz,PLAYER_RADIUS,PLAYER_HEIGHT)) player.pos.set(nx,e.root.position.y,nz);
+        e.mode='idle'; e.velocity.set(0,0,0); e.target=null; e.manualMotion=false;
+      }
+      const oldId=mountedEntityId; mountedEntityId=null; mountVerticalVelocity=0; mountGrounded=true;
+      player.flying=mountPreviousFlying; mountPreviousFlying=false;
+      emitModEvent('player.dismounted',{entityId:oldId,reason});
+      return true;
+    }
+
+    let nextBuildJobId = 1;
+    let lastBuildQueueTick = 0;
+    let nextModEntityId = 1;
+    const _entityV = new THREE.Vector3();
+    const _entityQ = new THREE.Quaternion();
+
+    function makeEntityPart(parent, geometry, material, x, y, z, cast=true) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x,y,z); mesh.castShadow = cast; mesh.receiveShadow = true;
+      parent.add(mesh); return mesh;
+    }
+    // Voxel entity pipeline. Forward is +Z for every mod entity.
+    // Each part is a cuboid with independently authored block-like face textures.
+    function modHex(value, fallback) {
+      return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+    }
+    const modTextureCache=new Map();
+    function makeModFaceTexture(spec, fallback, seed=1) {
+      const cacheKey=JSON.stringify([spec,fallback,seed]);
+      if(modTextureCache.has(cacheKey))return modTextureCache.get(cacheKey);
+      const canvas=document.createElement("canvas"); canvas.width=16; canvas.height=16;
+      const ctx=canvas.getContext("2d",{willReadFrequently:true});
+      const base=modHex(typeof spec==="string"?spec:spec?.color,fallback);
+      ctx.fillStyle=base; ctx.fillRect(0,0,16,16);
+      const pixels=spec && typeof spec==="object" && Array.isArray(spec.pixels) ? spec.pixels : null;
+      if(pixels && pixels.length===256){
+        for(let i=0;i<256;i++){if(typeof pixels[i]==="string"&&/^#[0-9a-f]{6}$/i.test(pixels[i])){ctx.fillStyle=pixels[i];ctx.fillRect(i%16,Math.floor(i/16),1,1);}}
+      } else {
+        const pattern=spec&&typeof spec==="object"?spec.pattern:"noise";
+        if(pattern==="brick"){
+          ctx.fillStyle="rgba(235,225,210,.45)";
+          for(let y=0;y<16;y+=4){ctx.fillRect(0,y,16,1);for(let x=(y%8===0?0:4);x<16;x+=8)ctx.fillRect(x,y,1,4);}
+        } else if(pattern==="planks"){
+          ctx.fillStyle="rgba(25,15,5,.3)";for(let y=0;y<16;y+=4)ctx.fillRect(0,y,16,1);
+        } else if(pattern==="noise"){
+          let n=(seed*9301+49297)%233280;const rnd=()=>{n=(n*9301+49297)%233280;return n/233280;};
+          for(let y=0;y<16;y++)for(let x=0;x<16;x++){const r=rnd();if(r>.78){ctx.fillStyle="rgba(255,255,255,.16)";ctx.fillRect(x,y,1,1);}else if(r<.2){ctx.fillStyle="rgba(0,0,0,.18)";ctx.fillRect(x,y,1,1);}}
+        }
+      }
+      const tex=new THREE.CanvasTexture(canvas);tex.magFilter=THREE.NearestFilter;tex.minFilter=THREE.NearestFilter;tex.colorSpace=THREE.SRGBColorSpace;tex.needsUpdate=true;
+      if(modTextureCache.size<512)modTextureCache.set(cacheKey,tex);
+      return tex;
+    }
+    function makeModPartMaterial(texture, fallback, seed) {
+      const faces=typeof texture==="string"?{all:texture}:(texture&&typeof texture==="object"?texture:{});
+      // BoxGeometry material order: +X, -X, +Y, -Y, +Z (front), -Z (back).
+      const specs=[faces.right||faces.sides,faces.left||faces.sides,faces.top,faces.bottom,faces.front||faces.sides,faces.back||faces.sides];
+      return specs.map((spec,i)=>new THREE.MeshStandardMaterial({map:makeModFaceTexture(spec||faces.all||fallback,fallback,seed+i),roughness:.82}));
+    }
+    function buildModEntityVisual(kind, color, model=null) {
+      const root=new THREE.Group(), moving=[];
+      const baseColor="#"+(Number(color||0xb77942).toString(16).padStart(6,"0").slice(-6));
+      const addPart=(parent,name,size,position,texture,rotation=[0,0,0],animation="")=>{
+        const sx=Math.max(.04,Math.min(6,Number(size?.[0])||.2)),sy=Math.max(.04,Math.min(6,Number(size?.[1])||.2)),sz=Math.max(.04,Math.min(6,Number(size?.[2])||.2));
+        const px=Math.max(-6,Math.min(6,Number(position?.[0])||0)),py=Math.max(-1,Math.min(5,Number(position?.[1])||0)),pz=Math.max(-6,Math.min(6,Number(position?.[2])||0));
+        const pivot=new THREE.Group();pivot.position.set(px,py,pz);pivot.rotation.set(Number(rotation?.[0])||0,Number(rotation?.[1])||0,Number(rotation?.[2])||0);parent.add(pivot);
+        const mats=makeModPartMaterial(texture,baseColor,moving.length+1);
+        const mesh=makeEntityPart(pivot,new THREE.BoxGeometry(sx,sy,sz),mats,0,0,0);
+        mesh.userData.partName=String(name||"part").slice(0,32);
+        if(animation) moving.push({mesh:pivot,part:animation,phase:moving.length*.73,baseRotation:pivot.rotation.clone()});
+        return pivot;
+      };
+      if(model&&Array.isArray(model.parts)&&model.parts.length){
+        for(const part of model.parts.slice(0,128)){
+          if(!part||typeof part!=="object")continue;
+          addPart(root,part.name,part.size,part.position,part.texture||part.color||baseColor,part.rotation,part.animation);
+        }
+      } else if(kind==="dog"){
+        const coat=baseColor,cream="#e9d7b8",dark="#29231f",inner="#9b625b";
+        addPart(root,"torso",[.72,.42,1.02],[0,.48,-.02],{all:{color:coat,pattern:"noise"}});
+        addPart(root,"chest",[.48,.38,.2],[0,.46,.53],cream);
+        addPart(root,"head",[.48,.48,.48],[0,.83,.62],coat);
+        addPart(root,"muzzle",[.3,.2,.27],[0,.72,.96],cream);
+        addPart(root,"nose",[.13,.1,.09],[0,.75,1.12],dark);
+        for(const x of [-.14,.14]){
+          addPart(root,"eye",[.07,.08,.045],[x,.91,.87],dark);
+          addPart(root,"ear",[.15,.34,.13],[x*1.5,1.17,.57],{all:coat,front:inner},[0,0,x<0?-.12:.12],"ear");
+        }
+        for(const x of [-.25,.25])for(const z of [-.32,.34])addPart(root,"leg",[.18,.38,.19],[x,.2,z],coat,[0,0,0],"leg");
+        addPart(root,"tail",[.14,.42,.14],[0,.65,-.62],coat,[.45,0,0],"tail");
+      } else if(kind==="car"){
+        addPart(root,"chassis",[1.05,.32,1.9],[0,.38,0],baseColor);
+        addPart(root,"cabin",[.78,.48,.92],[0,.76,-.12],"#8bd5f5");
+        for(const x of [-.54,.54])for(const z of [-.62,.62])addPart(root,"wheel",[.16,.34,.34],[x,.2,z],"#202733",[0,0,0],"wheel");
+        addPart(root,"front",[.8,.12,.08],[0,.43,.98],"#f5e6a8");
+        addPart(root,"rear",[.8,.12,.08],[0,.43,-.98],"#d94343");
+      } else if(kind==="npc"){
+        addPart(root,"body",[.48,.68,.28],[0,.9,0],baseColor);
+        addPart(root,"head",[.42,.42,.38],[0,1.48,.04],"#e8c6a4");
+        addPart(root,"hair",[.44,.14,.4],[0,1.72,0],"#49352c");
+        for(const x of [-.1,.1])addPart(root,"eye",[.045,.055,.035],[x,1.5,.24],"#242424");
+        for(const x of [-.34,.34])addPart(root,"arm",[.16,.58,.17],[x,.94,0],baseColor,[0,0,0],"arm");
+        for(const x of [-.14,.14])addPart(root,"leg",[.18,.55,.2],[x,.34,0],"#303947",[0,0,0],"leg");
+      } else if(kind==="crate") addPart(root,"crate",[.8,.8,.8],[0,.4,0],baseColor);
+      root.userData.movingParts=moving;root.userData.forward="+Z";return root;
+    }
+    function sanitizeModTexture(value){
+      if(typeof value==="string")return modHex(value,"#b77942");
+      if(!value||typeof value!=="object")return "#b77942";
+      const out={};
+      for(const face of ["all","top","bottom","front","back","left","right","sides"]){
+        const v=value[face];if(typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v))out[face]=v;
+        else if(v&&typeof v==="object"){
+          const item={color:modHex(v.color,"#b77942"),pattern:["noise","brick","planks"].includes(v.pattern)?v.pattern:""};
+          if(Array.isArray(v.pixels)&&v.pixels.length===256)item.pixels=v.pixels.slice(0,256).map(c=>modHex(c,"#b77942"));
+          out[face]=item;
+        }
+      }
+      return out;
+    }
+    function sanitizeModModel(model){
+      if(!model||!Array.isArray(model.parts))return null;
+      return {parts:model.parts.slice(0,128).map(p=>({name:String(p?.name||"part").slice(0,32),size:Array.isArray(p?.size)?p.size.slice(0,3).map(Number):[.2,.2,.2],position:Array.isArray(p?.position)?p.position.slice(0,3).map(Number):[0,0,0],rotation:Array.isArray(p?.rotation)?p.rotation.slice(0,3).map(Number):[0,0,0],animation:String(p?.animation||"").slice(0,16),texture:sanitizeModTexture(p?.texture||p?.color||"#b77942")}))};
+    }
+    function modEntitySnapshot(e, includeModel=true) {
+      return {id:e.id,kind:e.kind,x:e.root.position.x,y:e.root.position.y,z:e.root.position.z,yaw:e.root.rotation.y,color:e.color,mode:e.mode,name:e.name,model:includeModel?(e.model||null):undefined,fetchBall:e.fetchBall?{x:e.fetchBall.position.x,y:e.fetchBall.position.y,z:e.fetchBall.position.z}:null};
+    }
+    function spawnModEntity(kind, data={}) {
+      if(!["dog","car","npc","crate"].includes(kind) || modEntities.size>=40) return null;
+      const id=typeof data.id==="string" ? data.id.slice(0,48) : `entity-${nextModEntityId++}`;
+      if(modEntities.has(id)) return modEntities.get(id);
+      const color=Number.isInteger(data.color) ? data.color : (kind==="dog"?0xb77942:kind==="car"?0x2563eb:0x38bdf8);
+      const model=sanitizeModModel(data.model);
+      const root=buildModEntityVisual(kind,color,model);
+      if(kind==="crate") makeEntityPart(root,new THREE.BoxGeometry(.8,.8,.8),new THREE.MeshStandardMaterial({color}),0,.4,0);
+      root.position.set(Math.max(-79.4,Math.min(79.4,Number(data.x)||0)),Math.max(0,Math.min(40,Number(data.y)||0)),Math.max(-79.4,Math.min(79.4,Number(data.z)||0)));
+      root.rotation.y=Number(data.yaw)||0; scene.add(root);
+      const e={id,kind,root,color,model,mode:"idle",target:null,velocity:new THREE.Vector3(),verticalVelocity:0,grounded:true,jumpRequested:false,path:[],pathIndex:0,navTargetKey:"",navRetryAt:0,navBlocked:false,speed:kind==="car"?5:kind==="dog"?2.8:2,name:String(data.name||kind).slice(0,32),createdBy:data.owner||"host",customData:{},mountProfile:null,manualMotion:false};
+      modEntities.set(id,e); emitModEvent('entity.spawned',{entity:modEntitySnapshot(e)}); return e;
+    }
+    function removeModEntity(id) {
+      const e=modEntities.get(String(id)); if(!e)return false;
+      if(mountedEntityId===String(id)) clearPlayerMount('mount-removed');
+      emitModEvent('entity.removed',{id:e.id,kind:e.kind,name:e.name});
+      scene.remove(e.root);
+      if(e.fetchBall){scene.remove(e.fetchBall);e.fetchBall.geometry.dispose();e.fetchBall.material.dispose();e.fetchBall=null;}
+      e.root.traverse(o=>{if(o.geometry)o.geometry.dispose(); if(o.material){const mats=Array.isArray(o.material)?o.material:[o.material];for(const m of mats)m.dispose();}});
+      modEntities.delete(String(id)); return true;
+    }
+
+    // Shared voxel navigation for dogs and NPCs. Uses the same jump impulse and gravity as the player.
+    const PLAYER_JUMP_SPEED = 7.4;
+    const WORLD_GRAVITY = 19.5;
+    function entityCanStandAtFloor(cx,cz,fy,r=.25,h=.9) {
+      if(cx < -80 || cx > 79 || cz < -80 || cz > 79 || fy < 0 || fy > 48) return false;
+      if(fy>0&&!worldBlocks.has(blockKey(cx,fy-1,cz)))return false;
+      return !entitySolidAt(cx+.5,fy,cz+.5,r,h);
+    }
+    function entityStandFloor(cx,cz,nearY,r=.25,h=.9) {
+      if(cx < -80 || cx > 79 || cz < -80 || cz > 79) return null;
+      const base=Math.max(0,Math.min(48,Math.round(Number(nearY)||0)));
+      let best=null,bestDiff=Infinity;
+      for(let d=0;d<=3;d++){
+        for(const fy of d===0?[base]:[base+d,base-d]){
+          if(!entityCanStandAtFloor(cx,cz,fy,r,h))continue;
+          const diff=Math.abs(fy-nearY);
+          if(diff<bestDiff){best=fy;bestDiff=diff;}
+        }
+      }
+      return best;
+    }
+    function navKey(x,z,y){return `${x},${z},${y}`;}
+    function navHeapPush(heap,node){
+      heap.push(node);let i=heap.length-1;
+      while(i>0){const p=(i-1)>>1;if(heap[p].f<=node.f)break;heap[i]=heap[p];i=p;}
+      heap[i]=node;
+    }
+    function navHeapPop(heap){
+      if(!heap.length)return null;
+      const first=heap[0],last=heap.pop();
+      if(heap.length){let i=0;while(true){let l=i*2+1,r=l+1;if(l>=heap.length)break;let c=r<heap.length&&heap[r].f<heap[l].f?r:l;if(heap[c].f>=last.f)break;heap[i]=heap[c];i=c;}heap[i]=last;}
+      return first;
+    }
+    function findEntityPath(e,targetX,targetZ){
+      const pos=e.root.position,r=e.kind==="npc"?.25:.25,h=e.kind==="npc"?1.8:.9;
+      const sx=Math.max(-80,Math.min(79,Math.floor(pos.x))),sz=Math.max(-80,Math.min(79,Math.floor(pos.z)));
+      const sy=entityStandFloor(sx,sz,pos.y,r,h);
+      if(sy===null)return [];
+      let gx=Math.max(-80,Math.min(79,Math.floor(targetX))),gz=Math.max(-80,Math.min(79,Math.floor(targetZ)));
+      let gy=entityStandFloor(gx,gz,player.pos.y,r,h);
+      if(gy===null){
+        let best=null,bd=Infinity;
+        for(let rad=1;rad<=2&&best===null;rad++)for(let dx=-rad;dx<=rad;dx++)for(let dz=-rad;dz<=rad;dz++){
+          if(Math.abs(dx)!==rad&&Math.abs(dz)!==rad)continue;
+          const x=gx+dx,z=gz+dz;if(x< -80||x>79||z< -80||z>79)continue;
+          const y=entityStandFloor(x,z,player.pos.y,r,h);
+          if(y!==null&&Math.abs(dx)+Math.abs(dz)<bd){best={x,z,y};bd=Math.abs(dx)+Math.abs(dz);}
+        }
+        if(!best)return [];
+        gx=best.x;gz=best.z;gy=best.y;
+      }
+      const start={x:sx,z:sz,y:sy,g:0,f:Math.abs(gx-sx)+Math.abs(gz-sz),parent:null};
+      const open=[],bestG=new Map([[navKey(sx,sz,sy),0]]),nodes=new Map([[navKey(sx,sz,sy),start]]);
+      navHeapPush(open,start);
+      let found=null,expanded=0;
+      const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+      while(open.length&&expanded<1400){
+        const cur=navHeapPop(open),ck=navKey(cur.x,cur.z,cur.y);
+        if(cur.g!==bestG.get(ck))continue;
+        expanded++;
+        if(cur.x===gx&&cur.z===gz){found=cur;break;}
+        for(const [dx,dz] of dirs){
+          const x=cur.x+dx,z=cur.z+dz;if(x< -80||x>79||z< -80||z>79)continue;
+          const floors=[cur.y,cur.y+1,cur.y-1,cur.y-2];
+          let fy=null;
+          for(const candidate of floors){if(entityCanStandAtFloor(x,z,candidate,r,h)){fy=candidate;break;}}
+          if(fy===null)continue;
+          const step=1+(fy>cur.y?1.15:Math.abs(fy-cur.y)*.35);
+          const g=cur.g+step,k=navKey(x,z,fy);
+          if(g>=(bestG.get(k)??Infinity))continue;
+          bestG.set(k,g);
+          const node={x,z,y:fy,g,f:g+Math.abs(gx-x)+Math.abs(gz-z),parent:cur};
+          nodes.set(k,node);navHeapPush(open,node);
+        }
+      }
+      if(!found)return [];
+      const path=[];for(let n=found;n&&n!==start;n=n.parent)path.push({x:n.x+.5,z:n.z+.5,y:n.y});
+      path.reverse();return path;
+    }
+    function setEntityNavigationTarget(e,x,z,force=false){
+      const key=`${Math.floor(x)},${Math.floor(z)}`;
+      const now=performance.now();
+      if(!force&&e.navTargetKey===key&&!e.navBlocked&&e.pathIndex<e.path.length)return;
+      if(!force&&e.navTargetKey===key&&now<e.navRetryAt)return;
+      e.navTargetKey=key;e.navRetryAt=now+650;e.navBlocked=false;
+      e.path=findEntityPath(e,x,z);e.pathIndex=0;
+    }
+
+    function applyModEntityCommand(e, command, data={}) {
+      if(!e)return false;
+      if(command!=="stop")e.manualMotion=false;
+      if(command==="follow"){e.mode="follow";e.target="player";e.navTargetKey="";e.path=[];}
+      else if(command==="stay"||command==="sit"||command==="park"){e.mode="idle";e.velocity.set(0,0,0);e.target=null;e.path=[];e.pathIndex=0;}
+      else if(command==="patrol"||command==="moveTo"||command==="walkTo"){
+        const x=Number(data.x),z=Number(data.z);
+        if(!Number.isFinite(x)||!Number.isFinite(z))return false;
+        e.mode=command==="patrol"?"patrol":"moveTo";
+        e.patrolOrigin={x:e.root.position.x,z:e.root.position.z};
+        e.patrolDestination={x:Math.max(-79.4,Math.min(79.4,x)),z:Math.max(-79.4,Math.min(79.4,z))};
+        e.target=e.patrolDestination;e.navTargetKey="";e.path=[];e.pathIndex=0;
+      } else if(command==="jump"){
+        if(e.kind!=="dog"&&e.kind!=="npc")return false;
+        e.jumpRequested=true;
+      } else if(command==="fetch"){
+        if(e.kind!=="dog")return false;
+        if(e.fetchBall){scene.remove(e.fetchBall);e.fetchBall.geometry.dispose();e.fetchBall.material.dispose();}
+        const bx=Number.isFinite(Number(data.x))?Number(data.x):player.pos.x+Math.sin(player.yaw)*2;
+        const bz=Number.isFinite(Number(data.z))?Number(data.z):player.pos.z+Math.cos(player.yaw)*2;
+        const ball=new THREE.Mesh(new THREE.BoxGeometry(.22,.22,.22),new THREE.MeshStandardMaterial({color:0xf97316,roughness:.45}));
+        ball.position.set(Math.max(-79,Math.min(79,bx)),.22,Math.max(-79,Math.min(79,bz)));ball.castShadow=true;scene.add(ball);
+        e.fetchBall=ball;e.mode="fetchOut";e.target={x:ball.position.x,z:ball.position.z};e.navTargetKey="";e.path=[];
+      } else if(command==="drive"){
+        if(e.kind!=="car")return false;
+        e.mode="drive"; e.target="player";
+      } else if(command==="stop"){e.mode="idle";e.target=null;e.velocity.set(0,0,0);e.path=[];}
+      else return false;
+      return true;
+    }
+    // Entity colliders are AABBs centered on x/z with their feet at y.
+    // Use strict overlap tests: merely touching a voxel face/edge/corner is NOT a collision.
+    const ENTITY_COLLISION_EPS = 1e-7;
+    function entitySolidAt(x,y,z,r=.25,h=.9) {
+      if(y < -ENTITY_COLLISION_EPS) return true;
+      const minX=Math.floor(x-r+ENTITY_COLLISION_EPS), maxX=Math.floor(x+r-ENTITY_COLLISION_EPS);
+      const minY=Math.floor(y+ENTITY_COLLISION_EPS), maxY=Math.floor(y+h-ENTITY_COLLISION_EPS);
+      const minZ=Math.floor(z-r+ENTITY_COLLISION_EPS), maxZ=Math.floor(z+r-ENTITY_COLLISION_EPS);
+      for(let bx=minX;bx<=maxX;bx++) for(let by=minY;by<=maxY;by++) for(let bz=minZ;bz<=maxZ;bz++) {
+        if(!worldBlocks.has(blockKey(bx,by,bz))) continue;
+        const overlapsX=x+r>bx+ENTITY_COLLISION_EPS && x-r<bx+1-ENTITY_COLLISION_EPS;
+        const overlapsY=y+h>by+ENTITY_COLLISION_EPS && y<by+1-ENTITY_COLLISION_EPS;
+        const overlapsZ=z+r>bz+ENTITY_COLLISION_EPS && z-r<bz+1-ENTITY_COLLISION_EPS;
+        if(overlapsX&&overlapsY&&overlapsZ) return true;
+      }
+      return false;
+    }
+    // Rare recovery path for entities spawned, dropped or pushed into solid voxels.
+    // Search the nearest free AABB position rather than leaving the entity permanently stuck.
+    const ENTITY_RECOVERY_RETRY = new WeakMap();
+    const ENTITY_RECOVERY_OFFSETS = (() => {
+      const out=[];
+      for(let dy=-1;dy<=16;dy++) for(let dx=-9;dx<=9;dx++) for(let dz=-9;dz<=9;dz++) {
+        const x=dx*.25,y=dy*.25,z=dz*.25;
+        out.push({x,y,z,d:x*x+y*y+z*z});
+      }
+      out.sort((a,b)=>a.d-b.d);
+      return out;
+    })();
+    function recoverEntityFromSolid(pos,r=.25,h=.9) {
+      if(!entitySolidAt(pos.x,pos.y,pos.z,r,h)) return false;
+      const now=performance.now();
+      if(now<(ENTITY_RECOVERY_RETRY.get(pos)||0)) return false;
+      const ox=pos.x,oy=pos.y,oz=pos.z;
+      for(const o of ENTITY_RECOVERY_OFFSETS) {
+        const y=oy+o.y;
+        if(y<0) continue;
+        const x=ox+o.x,z=oz+o.z;
+        if(x < -79.4 || x > 79.4 || z < -79.4 || z > 79.4) continue;
+        if(!entitySolidAt(x,y,z,r,h)) {
+          pos.set ? pos.set(x,y,z) : (pos.x=x,pos.y=y,pos.z=z);
+          ENTITY_RECOVERY_RETRY.delete(pos);
+          return true;
+        }
+      }
+      // Last-resort safe fallback: return to the baseplate spawn plane.
+      if(!entitySolidAt(0,0,0,r,h)) {
+        pos.set ? pos.set(0,0,0) : (pos.x=0,pos.y=0,pos.z=0);
+        ENTITY_RECOVERY_RETRY.delete(pos);
+        return true;
+      }
+      ENTITY_RECOVERY_RETRY.set(pos,now+750);
+      return false;
+    }
+    function rayAabbHit(origin,dir,min,max,maxDistance) {
+      let near=0,far=maxDistance;
+      for(const axis of ['x','y','z']) {
+        const o=origin[axis],d=dir[axis],lo=min[axis],hi=max[axis];
+        if(Math.abs(d)<1e-8){if(o<lo||o>hi)return null;continue;}
+        let a=(lo-o)/d,b=(hi-o)/d;if(a>b){const t=a;a=b;b=t;}
+        near=Math.max(near,a);far=Math.min(far,b);if(near>far)return null;
+      }
+      return near>=0&&near<=maxDistance?near:null;
+    }
+    function raycastBaseplate(origin, direction, maxDistance=30) {
+      const o=new THREE.Vector3(origin.x,origin.y,origin.z);
+      const d=new THREE.Vector3(direction.x,direction.y,direction.z);
+      if(d.lengthSq()<1e-8)return {hit:false};
+      d.normalize();
+      let blockHit=null;
+      const step=.06;
+      for(let t=0;t<=maxDistance;t+=step){
+        const x=Math.floor(o.x+d.x*t),y=Math.floor(o.y+d.y*t),z=Math.floor(o.z+d.z*t);
+        if(isInsideBaseplateCell(x,z)&&y>=0&&y<=48){
+          const entry=worldBlocks.get(blockKey(x,y,z));
+          if(entry){blockHit={hit:true,kind:'block',distance:t,point:{x:o.x+d.x*t,y:o.y+d.y*t,z:o.z+d.z*t},block:{x,y,z,type:entry.type}};break;}
+        }
+      }
+      let nearest=blockHit?.distance??maxDistance+1, entityHit=null;
+      for(const e of modEntities.values()){
+        const r=e.kind==='car'?.65:e.kind==='npc'?.38:.32;
+        const h=e.kind==='npc'?1.8:e.kind==='car'?1.05:.95;
+        const pos=e.root.position;
+        const dist=rayAabbHit(o,d,{x:pos.x-r,y:pos.y,z:pos.z-r},{x:pos.x+r,y:pos.y+h,z:pos.z+r},Math.min(maxDistance,nearest));
+        if(dist!==null&&dist<nearest){nearest=dist;entityHit={hit:true,kind:'entity',distance:dist,point:{x:o.x+d.x*dist,y:o.y+d.y*dist,z:o.z+d.z*dist},entity:modEntitySnapshot(e,false)};}
+      }
+      return entityHit||blockHit||{hit:false};
+    }
+
+    function tickModEntities(dt,timeSec) {
+      // The host simulates shared entities. Guests render authoritative snapshots only.
+      if(p2pConnected && !isHost) return;
+      for(const e of modEntities.values()){
+        if(mountedEntityId===e.id) continue;
+        const pos=e.root.position;
+        const colliderRadius=e.kind==="car"?.55:.25;
+        const colliderHeight=e.kind==="npc"?1.8:e.kind==="car"?1.0:.9;
+        if(recoverEntityFromSolid(pos,colliderRadius,colliderHeight)){
+          e.verticalVelocity=0;e.velocity.set(0,0,0);e.grounded=false;e.navBlocked=false;e.navTargetKey="";e.path=[];
+        }
+        if(e.manualMotion && mountedEntityId!==e.id) {
+          e.verticalVelocity-=WORLD_GRAVITY*dt;
+          const nx=Math.max(-79.4,Math.min(79.4,pos.x+e.velocity.x*dt));
+          const nz=Math.max(-79.4,Math.min(79.4,pos.z+e.velocity.z*dt));
+          const rr=e.kind==="car"?.55:.25, hh=e.kind==="npc"?1.8:e.kind==="car"?1.0:.9;
+          if(!entitySolidAt(nx,pos.y,pos.z,rr,hh))pos.x=nx;else e.velocity.x=0;
+          if(!entitySolidAt(pos.x,pos.y,nz,rr,hh))pos.z=nz;else e.velocity.z=0;
+          const ny=pos.y+e.verticalVelocity*dt;
+          if(ny>pos.y&&!entitySolidAt(pos.x,ny,pos.z,rr,hh))pos.y=ny;
+          else if(e.verticalVelocity>0)e.verticalVelocity=0;
+          const floor=entityStandFloor(Math.floor(pos.x),Math.floor(pos.z),Math.max(0,pos.y),rr,hh);
+          if(floor!==null&&e.verticalVelocity<=0&&pos.y<=floor+.04){pos.y=floor;e.verticalVelocity=0;}
+          else if(pos.y<0){pos.y=0;e.verticalVelocity=0;}
+          const speedNow=Math.hypot(e.velocity.x,e.velocity.z);
+          if(speedNow>.05)e.root.rotation.y=Math.atan2(e.velocity.x,e.velocity.z);
+          e.velocity.x*=Math.max(0,1-dt*.35);e.velocity.z*=Math.max(0,1-dt*.35);
+          continue;
+        }
+        let tx=null,tz=null;
+        if(e.mode==="follow"||e.mode==="drive"){tx=player.pos.x;tz=player.pos.z;}
+        else if(e.target && typeof e.target==="object"){tx=e.target.x;tz=e.target.z;}
+        const isWalker=e.kind==="dog"||e.kind==="npc";
+        if(tx!==null&&isWalker){
+          const distToGoal=Math.hypot(tx-pos.x,tz-pos.z);
+          const stop=(e.mode==="fetchOut"||e.mode==="fetchReturn") ? 0.38 : 0.9;
+          if(distToGoal>stop){
+            setEntityNavigationTarget(e,tx,tz);
+            while(e.pathIndex<e.path.length&&Math.hypot(e.path[e.pathIndex].x-pos.x,e.path[e.pathIndex].z-pos.z)<.28&&Math.abs(pos.y-e.path[e.pathIndex].y)<.3)e.pathIndex++;
+          } else {e.path=[];e.pathIndex=0;e.velocity.x*=Math.max(0,1-dt*8);e.velocity.z*=Math.max(0,1-dt*8);}
+          const wp=e.path[e.pathIndex];
+          if(wp){
+            const dx=wp.x-pos.x,dz=wp.z-pos.z,d=Math.hypot(dx,dz);
+            const speed=e.speed;
+            e.velocity.x+=((d>.08?dx/d*speed:0)-e.velocity.x)*Math.min(1,dt*6);
+            e.velocity.z+=((d>.08?dz/d*speed:0)-e.velocity.z)*Math.min(1,dt*6);
+            if(d>.08)e.root.rotation.y=Math.atan2(e.velocity.x,e.velocity.z);
+            if(e.grounded&&(wp.y>pos.y+.18||e.jumpRequested)){e.verticalVelocity=PLAYER_JUMP_SPEED;e.grounded=false;e.jumpRequested=false;}
+          }else{e.velocity.x*=Math.max(0,1-dt*7);e.velocity.z*=Math.max(0,1-dt*7);}
+        } else if(tx!==null){
+          const dx=tx-pos.x,dz=tz-pos.z,dist=Math.hypot(dx,dz),stop=e.kind==="car"?2.4:.9;
+          if(dist>stop){const speed=e.speed*(e.mode==="drive"?1.8:1);e.velocity.x+=(dx/dist*speed-e.velocity.x)*Math.min(1,dt*5);e.velocity.z+=(dz/dist*speed-e.velocity.z)*Math.min(1,dt*5);e.root.rotation.y=Math.atan2(e.velocity.x,e.velocity.z);}
+          else {e.velocity.x*=Math.max(0,1-dt*7);e.velocity.z*=Math.max(0,1-dt*7);}
+        } else {e.velocity.x*=Math.max(0,1-dt*6);e.velocity.z*=Math.max(0,1-dt*6);}
+        if(isWalker&&e.jumpRequested&&e.grounded){e.verticalVelocity=PLAYER_JUMP_SPEED;e.grounded=false;e.jumpRequested=false;}
+        if(e.fetchBall&&e.mode==="fetchReturn")e.fetchBall.position.set(pos.x,.48,pos.z-.48);
+        const radius=e.kind==="car"?.55:.25,height=e.kind==="npc"?1.8:e.kind==="car"?1.0:.9;
+        const nx=Math.max(-79.4,Math.min(79.4,pos.x+e.velocity.x*dt));
+        const nz=Math.max(-79.4,Math.min(79.4,pos.z+e.velocity.z*dt));
+        if(!entitySolidAt(nx,pos.y,nz,radius,height))pos.x=nx;else {e.velocity.x=0;if(isWalker)e.navBlocked=true;}
+        if(!entitySolidAt(pos.x,pos.y,nz,radius,height))pos.z=nz;else {e.velocity.z=0;if(isWalker)e.navBlocked=true;}
+        if(isWalker){
+          const oldY=pos.y;
+          if(!e.grounded)e.verticalVelocity-=WORLD_GRAVITY*dt;
+          const nextY=pos.y+e.verticalVelocity*dt;
+          if(nextY>pos.y&&entitySolidAt(pos.x,nextY,pos.z,radius,height)){e.verticalVelocity=0;}
+          else pos.y=nextY;
+          const cx=Math.max(-80,Math.min(79,Math.floor(pos.x))),cz=Math.max(-80,Math.min(79,Math.floor(pos.z)));
+          const floor=entityStandFloor(cx,cz,Math.max(0,pos.y),radius,height);
+          if(floor!==null&&e.verticalVelocity<=0&&pos.y<=floor+.04){
+            pos.y=floor;e.verticalVelocity=0;e.grounded=true;
+          }else if(pos.y>0.02)e.grounded=false;
+          if(pos.y<0){pos.y=0;e.verticalVelocity=0;e.grounded=true;}
+        }else{
+          let floor=0;const cx=Math.floor(pos.x),cz=Math.floor(pos.z);
+          for(let yy=0;yy<=8;yy++)if(worldBlocks.has(blockKey(cx,yy,cz)))floor=Math.max(floor,yy+1);
+          pos.y+=(floor-pos.y)*Math.min(1,dt*18);
+        }
+        const moving=e.root.userData.movingParts||[],walk=Math.hypot(e.velocity.x,e.velocity.z);
+        for(const part of moving){
+          const base=part.baseRotation||new THREE.Euler();
+          if(part.part==="tail")part.mesh.rotation.x=base.x+Math.sin(timeSec*7+(part.phase||0))*.28;
+          else if(part.part==="ear")part.mesh.rotation.z=base.z+Math.sin(timeSec*5+(part.phase||0))*.08;
+          else if(part.part==="wheel")part.mesh.rotation.x+=walk*dt*3;
+          else if(part.part==="leg"||part.part==="arm")part.mesh.rotation.x=base.x+Math.sin(timeSec*9+(part.phase||0))*Math.min(.65,walk*.22);
+        }
+        if(isWalker&&e.mode==="patrol"&&tx!==null&&Math.hypot(tx-pos.x,tz-pos.z)<.9){
+          e.target=e.target===e.patrolDestination?e.patrolOrigin:e.patrolDestination;
+          e.navTargetKey="";e.path=[];
+        }
+        if(e.mode==="fetchOut"&&e.fetchBall&&Math.hypot(e.fetchBall.position.x-pos.x,e.fetchBall.position.z-pos.z)<.6){
+          e.mode="fetchReturn";e.target={x:player.pos.x,z:player.pos.z};e.navTargetKey="";e.path=[];
+        }
+        if(e.mode==="fetchReturn"&&e.fetchBall&&Math.hypot(player.pos.x-pos.x,player.pos.z-pos.z)<.85){
+          scene.remove(e.fetchBall);e.fetchBall.geometry.dispose();e.fetchBall.material.dispose();e.fetchBall=null;e.mode="idle";e.target=null;e.path=[];
+        }
+      }
+    }
+    function notifyBuildJob(job) {
+      const mod=activeMods.get(job.owner);
+      if(!mod?.frame?.contentWindow)return;
+      try{mod.frame.contentWindow.postMessage({type:"baseplate:build-progress",token:mod.token,job:{id:job.id,label:job.label,status:job.status,total:job.blocks.length,processed:job.cursor,placed:job.placed,rejected:job.rejected,percent:job.blocks.length?Math.round(job.cursor/job.blocks.length*100):100}},"*");}catch(_){}
+    }
+    function createBuildJob(owner,payload) {
+      const raw=Array.isArray(payload.blocks)?payload.blocks:[];
+      if(raw.length<1||raw.length>10000)return null;
+      if(modBuildJobs.size>=80){for(const [oldId,oldJob] of modBuildJobs){if(oldJob.status==="complete"||oldJob.status==="cancelled"){modBuildJobs.delete(oldId);if(modBuildJobs.size<60)break;}}}
+      if(modBuildJobs.size>=80)return null;
+      if(p2pConnected&&!isHost)return null;
+      if([...modBuildJobs.values()].filter(j=>j.status!=="complete"&&j.status!=="cancelled").reduce((n,j)=>n+j.blocks.length-j.cursor,0)+raw.length>20000)return null;
+      const blocks=[];
+      for(const b of raw){
+        const x=Number(b?.x),y=Number(b?.y),z=Number(b?.z),type=Number(b?.type);
+        if(![x,y,z,type].every(Number.isInteger)||!isInsideBaseplateCell(x,z)||y<0||y>48||!BLOCKS.some(v=>v.id===type))return null;
+        blocks.push({x,y,z,type});
+      }
+      const job={id:`build-${nextBuildJobId++}`,owner,label:String(payload.label||"Construction").slice(0,48),blocks,cursor:0,placed:0,rejected:0,status:"queued",lastNotice:0,createdAt:performance.now()};
+      modBuildJobs.set(job.id,job);notifyBuildJob(job);return job;
+    }
+    function tickModBuildQueue(now) {
+      if(now-lastBuildQueueTick<80)return;
+      lastBuildQueueTick=now;
+      for(const job of modBuildJobs.values()){
+        if(job.status==="queued")job.status="running";
+        if(job.status!=="running")continue;
+        const accepted=[];
+        const end=Math.min(job.cursor+12,job.blocks.length);
+        for(;job.cursor<end;job.cursor++){
+          const b=job.blocks[job.cursor];
+          if(setBlockLocal(b.x,b.y,b.z,b.type,false,false,false,true)){job.placed++;accepted.push([b.x,b.y,b.z,b.type]);}
+          else job.rejected++;
+        }
+        if(blockRenderDirty)rebuildBlockInstances();
+        if(p2pConnected&&isHost&&accepted.length)sendP2P({t:"block_batch",blocks:accepted});
+        if(job.cursor>=job.blocks.length)job.status="complete";
+        if(now-job.lastNotice>250||job.status==="complete"){job.lastNotice=now;notifyBuildJob(job);}
+      }
+    }
+    function getBuildJobStatus(job) {
+      return {id:job.id,jobId:job.id,label:job.label,status:job.status,total:job.blocks.length,processed:job.cursor,placed:job.placed,rejected:job.rejected,percent:job.blocks.length?Math.round(job.cursor/job.blocks.length*100):100};
+    }
+    function applyEntitySnapshot(list) {
+      if(!Array.isArray(list))return;
+      for(const data of list.slice(0,40)){
+        if(!data||typeof data.id!=="string"||!["dog","car","npc","crate"].includes(data.kind))continue;
+        let e=modEntities.get(data.id); if(!e)e=spawnModEntity(data.kind,data);
+        if(!e)continue;
+        const x=Number(data.x),y=Number(data.y),z=Number(data.z),yaw=Number(data.yaw);
+        if([x,y,z,yaw].every(Number.isFinite)){e.root.position.set(x,y,z);e.root.rotation.y=yaw;}
+        e.mode=typeof data.mode==="string"?data.mode:"idle";
+        if(data.fetchBall && [data.fetchBall.x,data.fetchBall.y,data.fetchBall.z].every(Number.isFinite)){
+          if(!e.fetchBall){e.fetchBall=new THREE.Mesh(new THREE.SphereGeometry(.13,12,10),new THREE.MeshStandardMaterial({color:0xf97316,roughness:.45}));scene.add(e.fetchBall);}
+          e.fetchBall.position.set(data.fetchBall.x,data.fetchBall.y,data.fetchBall.z);
+        } else if(e.fetchBall){scene.remove(e.fetchBall);e.fetchBall.geometry.dispose();e.fetchBall.material.dispose();e.fetchBall=null;}
+      }
+      const live=new Set(list.slice(0,40).map(x=>x?.id));
+      for(const id of [...modEntities.keys()])if(!live.has(id))removeModEntity(id);
+    }
+
+    function sanitizeMountProfile(raw={}) {
+      const n=(key,def,min,max)=>{const v=Number(raw[key]);return Number.isFinite(v)?Math.max(min,Math.min(max,v)):def;};
+      return {seatY:n('seatY',1,0.2,3),speed:n('speed',5.6,0,16),canJump:!!raw.canJump,jumpMultiplier:n('jumpMultiplier',1,.25,2),cameraHeight:n('cameraHeight',1.25,.5,2.5),radius:n('radius',.42,.2,1.5),height:n('height',1.35,.5,3),yawOffset:n('yawOffset',0,-6.28,6.28)};
+    }
+
+    const activeMods = new Map();
+    const modSpeedMultipliers = new Map();
+    function getModSpeedMultiplier() {
+      let multiplier = 1;
+      for (const value of modSpeedMultipliers.values()) multiplier *= value;
+      return Math.max(0.5, Math.min(3, multiplier));
+    }
+    const modListEl=document.getElementById("mod-list");
+    let modCounter=0;
+    function refreshModList() {
+      if(!activeMods.size){modListEl.textContent="No mods loaded.";return;}
+      if (modListEl.textContent === "No mods loaded.") modListEl.textContent = "";
+      activeMods.forEach(mod => { if (mod.row && !mod.row.isConnected) modListEl.appendChild(mod.row); });
+    }
+    document.getElementById("mod-file").addEventListener("change", async e=>{
+      const file=e.target.files?.[0]; if(!file)return;
+      if(file.size>1024*1024){showToast("Mod HTML must be under 1 MB.");e.target.value="";return;}
+      const source=await file.text();
+      if(!/<html|<!doctype|<body|<script/i.test(source)){showToast("This does not look like an HTML mod.");e.target.value="";return;}
+      let sourceSignature=2166136261; for(let i=0;i<source.length;i++){sourceSignature^=source.charCodeAt(i);sourceSignature=Math.imul(sourceSignature,16777619);}
+      sourceSignature=(source.length+":"+(sourceSignature>>>0).toString(16));
+      const sameNameMods=[...activeMods.values()].filter(m=>String(m.name||"").toLowerCase()===String(file.name||"").toLowerCase());
+      for(const existing of sameNameMods) existing.remove?.();
+      if([...activeMods.values()].some(m=>m.sourceSignature===sourceSignature)){showToast("This exact mod is already loaded.");e.target.value="";return;}
+      const id=`mod-${++modCounter}`, token=`${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+      const frame=document.createElement("iframe"); frame.title=`Sandboxed mod: ${file.name}`; frame.setAttribute("sandbox","allow-scripts");
+      frame.style.cssText="width:100%;height:210px;border:1px solid rgba(255,255,255,.15);border-radius:10px;background:#0f172a;margin-top:8px";
+      let modWindowStart = performance.now(), modMessageCount = 0;
+      const listener=ev=>{
+        if(ev.source!==frame.contentWindow || ev.data?.channel!=="baseplate-mod" || ev.data?.token!==token)return;
+        const now = performance.now();
+        if (now - modWindowStart > 1000) { modWindowStart = now; modMessageCount = 0; }
+        const {action,payload={}}=ev.data;
+        const respond=(ok,data={},error="")=>{if(payload.requestId)frame.contentWindow.postMessage({type:"baseplate:result",token,requestId:payload.requestId,ok,data,error},"*");};
+        if (++modMessageCount > 40) { respond(false,{},"Mod request rate limit exceeded (40 requests/second). Use world.getBlocks/world.removeBlocks for batches."); return; }
+        if(action==="toast"){showToast(String(payload.message||"Mod message").slice(0,120));respond(true);return;}
+        if(action==="mod.storage.get"||action==="mod.storage.set"||action==="mod.storage.delete"||action==="mod.storage.keys") {
+          const store=getModStore(id), key=String(payload.key||'').slice(0,64);
+          if(action==="mod.storage.keys"){respond(true,{keys:Object.keys(store)});return;}
+          if(!key){respond(false,{},'A non-empty storage key is required');return;}
+          if(action==="mod.storage.get"){respond(true,{found:Object.prototype.hasOwnProperty.call(store,key),value:store[key]??null});return;}
+          if(action==="mod.storage.delete"){delete store[key];persistModStore(id);respond(true,{deleted:true});return;}
+          const value=safeJsonClone(payload.value);
+          if(value===null&&payload.value!==null){respond(false,{},'Value must be JSON-safe and within the size limit');return;}
+          const candidate={...store,[key]:value};
+          if(JSON.stringify(candidate).length>MOD_DATA_LIMIT){respond(false,{},'Mod storage limit is 32 KB');return;}
+          modDataStores.set(id,candidate);persistModStore(id);respond(true,{saved:true});return;
+        }
+        if(action==="events.subscribe") {
+          const names=Array.isArray(payload.events)?payload.events.slice(0,32).map(v=>String(v).slice(0,64)).filter(v=>/^[a-z][a-z0-9:._-]{0,63}$/i.test(v)):[];
+          modEventSubscriptions.set(id,new Set(names));respond(true,{subscribed:names});return;
+        }
+        if(action==="events.emit") {
+          const name=String(payload.name||'').slice(0,64), data=safeJsonClone(payload.data??{});
+          if(!/^[a-z][a-z0-9:._-]{0,63}$/i.test(name)||/^(entity|player|world)\./i.test(name)||data===null){respond(false,{},'Invalid or reserved event name, or invalid JSON payload');return;}
+          emitModEvent(name,{...((data&&typeof data==='object'&&!Array.isArray(data))?data:{value:data}),sourceMod:id});respond(true,{emitted:name});return;
+        }
+        if(action==="world.getBlock") {
+          const x=Number(payload.x),y=Number(payload.y),z=Number(payload.z);
+          if(![x,y,z].every(Number.isInteger)||!isInsideBaseplateCell(x,z)||y<0||y>48){respond(false,{},'Invalid block coordinates');return;}
+          const entry=worldBlocks.get(blockKey(x,y,z));const type=entry?.type||0;respond(true,{x,y,z,type,solid:type!==0});return;
+        }
+        if(action==="world.getBlocks") {
+          const coords=Array.isArray(payload.positions)?payload.positions:[];
+          if(coords.length>256){respond(false,{},"Maximum 256 positions per world.getBlocks request");return;}
+          const blocks=[];
+          for(const c of coords){
+            const x=Number(c?.x),y=Number(c?.y),z=Number(c?.z);
+            if(![x,y,z].every(Number.isInteger)||!isInsideBaseplateCell(x,z)||y<0||y>48){blocks.push({x,y,z,type:0,solid:false,valid:false});continue;}
+            const type=worldBlocks.get(blockKey(x,y,z))?.type||0;
+            blocks.push({x,y,z,type,solid:type!==0,valid:true});
+          }
+          respond(true,{blocks,requested:coords.length});return;
+        }
+        if(action==="world.raycast") {
+          const o=payload.origin||{},d=payload.direction||{};
+          if(![o.x,o.y,o.z,d.x,d.y,d.z].every(v=>Number.isFinite(Number(v)))){respond(false,{},'Ray origin and direction must be finite');return;}
+          const distance=Math.max(.1,Math.min(100,Number(payload.maxDistance)||30));
+          respond(true,raycastBaseplate(o,d,distance));return;
+        }
+        if(action==="entity.queryRadius") {
+          const x=Number(payload.x),y=Number(payload.y),z=Number(payload.z),radius=Math.max(0,Math.min(50,Number(payload.radius)||5));
+          if(![x,y,z].every(Number.isFinite)){respond(false,{},'Query position must be finite');return;}
+          const entities=[];for(const e of modEntities.values()){if(payload.kind&&e.kind!==String(payload.kind))continue;const p=e.root.position,dx=p.x-x,dy=p.y-y,dz=p.z-z,dist=Math.hypot(dx,dy,dz);if(dist<=radius)entities.push({...modEntitySnapshot(e,false),distance:dist});}
+          entities.sort((a,b)=>a.distance-b.distance);respond(true,{entities});return;
+        }
+        if(action==="entity.setData"||action==="entity.getData") {
+          const e=modEntities.get(String(payload.id||''));const key=String(payload.key||'').slice(0,48);
+          if(!e||e.owner!==id||!key){respond(false,{},'Entity not found, not owned by this mod, or invalid key');return;}
+          if(action==="entity.getData"){respond(true,{found:Object.prototype.hasOwnProperty.call(e.customData,key),value:e.customData[key]??null});return;}
+          const value=safeJsonClone(payload.value);if(value===null&&payload.value!==null){respond(false,{},'Value must be JSON-safe and within 8 KB');return;}
+          const next={...e.customData,[key]:value};if(JSON.stringify(next).length>8192){respond(false,{},'Entity custom data limit is 8 KB');return;}
+          e.customData=next;respond(true,{saved:true});return;
+        }
+        if(action==="entity.setTransform"||action==="entity.setVelocity"||action==="entity.applyImpulse"||action==="entity.configureMount") {
+          if(p2pConnected&&!isHost){respond(false,{},'Only the host can mutate shared entities during P2P');return;}
+          const e=modEntities.get(String(payload.id||''));if(!e||e.owner!==id){respond(false,{},'Entity not found or not owned by this mod');return;}
+          if(action==="entity.configureMount") {e.mountProfile=sanitizeMountProfile(payload.profile||{});respond(true,{profile:e.mountProfile});return;}
+          if(action==="entity.setTransform") {
+            const vals=['x','y','z','yaw'];for(const k of vals)if(payload[k]!==undefined&&!Number.isFinite(Number(payload[k]))){respond(false,{},'Transform values must be finite');return;}
+            const x=payload.x===undefined?e.root.position.x:Number(payload.x),y=payload.y===undefined?e.root.position.y:Number(payload.y),z=payload.z===undefined?e.root.position.z:Number(payload.z);
+            if(x< -79.4||x>79.4||z< -79.4||z>79.4||y<0||y>48){respond(false,{},'Transform is outside world bounds');return;}
+            e.root.position.set(x,y,z);if(payload.yaw!==undefined)e.root.rotation.y=Number(payload.yaw);if(mountedEntityId===e.id)player.pos.set(x,y+mountConfig.seatY,z);respond(true,{entity:modEntitySnapshot(e)});return;
+          }
+          const v=['x','y','z'].map(k=>payload[k]===undefined?0:Number(payload[k]));if(!v.every(Number.isFinite)){respond(false,{},'Velocity values must be finite');return;}
+          if(v.some(n=>Math.abs(n)>(action==='entity.applyImpulse'?12:20))){respond(false,{},'Velocity/impulse exceeds limit');return;}
+          if(action==='entity.setVelocity'){e.velocity.set(...v);e.verticalVelocity=v[1];e.manualMotion=true;e.mode='idle';e.target=null;e.path=[];}
+          else {e.velocity.add(new THREE.Vector3(...v));e.verticalVelocity+=v[1];e.manualMotion=true;e.mode='idle';e.target=null;e.path=[];}
+          respond(true,{velocity:{x:e.velocity.x,y:e.verticalVelocity,z:e.velocity.z}});return;
+        }
+        if(action==="player.mount") {
+          if(p2pConnected){respond(false,{},'Mounting is currently disabled during P2P sessions; local rider synchronization is not implemented yet');return;}
+          const e=modEntities.get(String(payload.id||''));if(!e){respond(false,{},'Mount entity not found');return;}
+          if(mountedEntityId)clearPlayerMount('remounted');
+          mountConfig=sanitizeMountProfile(payload.profile||e.mountProfile||{});mountPreviousFlying=player.flying;player.flying=false;mountedEntityId=e.id;e.mode='mounted';e.target=null;e.path=[];e.velocity.set(0,0,0);mountVerticalVelocity=0;mountGrounded=true;
+          player.pos.set(e.root.position.x,e.root.position.y+mountConfig.seatY,e.root.position.z);player.vel.set(0,0,0);player.onGround=true;
+          emitModEvent('player.mounted',{entityId:e.id,modId:id});respond(true,{mounted:true,entityId:e.id,profile:mountConfig});return;
+        }
+        if(action==="player.dismount") {const ok=clearPlayerMount('mod-request');respond(ok,{dismounted:ok});return;}
+        if(action==="player.setSpeed") {
+          const multiplier=Number(payload.multiplier);
+          if(Number.isFinite(multiplier)) { const safe=Math.max(0.5,Math.min(2.5,multiplier)); modSpeedMultipliers.set(id,safe); respond(true,{multiplier:safe}); }
+          else respond(false,{},"Invalid speed multiplier");
+          return;
+        }
+        if(action==="effects.burst") {
+          const x=Number(payload.x),y=Number(payload.y),z=Number(payload.z);
+          const color=typeof payload.color==="string" && /^#[0-9a-f]{6}$/i.test(payload.color) ? payload.color : "#38bdf8";
+          const count=Math.max(1,Math.min(20,Math.round(Number(payload.count)||8)));
+          if([x,y,z].every(Number.isFinite)&&x>=-80&&x<=80&&z>=-80&&z<=80&&y>=0&&y<=48) { spawnParticles(Math.floor(x),Math.floor(y),Math.floor(z),color,count); respond(true,{count}); }
+          else respond(false,{},"Effect position out of bounds");
+          return;
+        }
+        if(action==="blocks.register") {
+          const result=registerModBlock(id,payload||{});
+          if(result) respond(true,{block:result}); else respond(false,{},"Mod block limit reached (96 total blocks)");
+          return;
+        }
+        if(action==="world.addBlock"){
+          const x=Number(payload.x),y=Number(payload.y),z=Number(payload.z),type=Number(payload.type);
+          if(![x,y,z,type].every(Number.isFinite)||!Number.isInteger(x)||!Number.isInteger(y)||!Number.isInteger(z)||!BLOCKS.some(b=>b.id===type)||!isInsideBaseplateCell(x,z)||y<0||y>48){respond(false,{},"Invalid block coordinates or type");return;}
+          if (p2pConnected && !isHost) { sendP2P({t:"req_add",x,y,z,type}); respond(true,{queued:true}); }
+          else { const ok=setBlockLocal(x,y,z,type,true,false); respond(!!ok,{placed:!!ok},ok?"":"Placement rejected: occupied or player overlap"); }
+          return;
+        }
+        if(action==="world.removeBlock"){
+          const x=Number(payload.x),y=Number(payload.y),z=Number(payload.z);
+          if([x,y,z].every(Number.isInteger)&&isInsideBaseplateCell(x,z)&&y>=0&&y<=48) {
+            if (p2pConnected && !isHost) { sendP2P({t:"req_rem",x,y,z}); respond(true,{queued:true}); }
+            else { const ok=removeBlockLocal(x,y,z,true,false); respond(!!ok,{removed:!!ok},ok?"":"Block not found"); }
+          } else respond(false,{},"Invalid block coordinates");
+          return;
+        }
+        if(action==="world.removeBlocks") {
+          const positions=Array.isArray(payload.positions)?payload.positions:[];
+          if(positions.length>100){respond(false,{},"Maximum 100 positions per world.removeBlocks request");return;}
+          const valid=[];let rejected=0;
+          for(const c of positions){const x=Number(c?.x),y=Number(c?.y),z=Number(c?.z);if([x,y,z].every(Number.isInteger)&&isInsideBaseplateCell(x,z)&&y>=0&&y<=48)valid.push({x,y,z});else rejected++;}
+          if(p2pConnected&&!isHost){for(const c of valid)sendP2P({t:"req_rem",x:c.x,y:c.y,z:c.z});respond(true,{queued:valid.length,requested:positions.length,rejected,results:valid.map(c=>({...c,queued:true}))});return;}
+          const results=[];let removed=0;
+          for(const c of valid){const ok=removeBlockLocal(c.x,c.y,c.z,true,false);if(ok)removed++;results.push({...c,removed:!!ok});}
+          if(blockRenderDirty)rebuildBlockInstances();
+          respond(true,{removed,rejected,requested:positions.length,results});return;
+        }
+        if(action==="world.addBlocks") {
+          const blocks=Array.isArray(payload.blocks)?payload.blocks:[];
+          if(blocks.length>100){respond(false,{},"Maximum 100 blocks per batch");return;}
+          let accepted=0,rejected=0; const placed=[];
+          for(const b of blocks){
+            const x=Number(b?.x),y=Number(b?.y),z=Number(b?.z),type=Number(b?.type);
+            if(![x,y,z,type].every(Number.isFinite)||![x,y,z,type].every(Number.isInteger)||!BLOCKS.some(v=>v.id===type)||!isInsideBaseplateCell(x,z)||y<0||y>48){rejected++;continue;}
+            if(p2pConnected&&!isHost){placed.push([x,y,z,type]);accepted++;continue;}
+            const ok=setBlockLocal(x,y,z,type,false,false,false,true);
+            if(ok){placed.push([x,y,z,type]);accepted++;}else rejected++;
+          }
+          if(blockRenderDirty)rebuildBlockInstances();
+          if(p2pConnected&&isHost&&placed.length)sendP2P({t:"block_batch",blocks:placed});
+          if(p2pConnected&&!isHost&&placed.length)sendP2P({t:"req_add_batch",blocks:placed});
+          respond(true,{accepted,rejected,requested:blocks.length,queued:!!(p2pConnected&&!isHost)});
+          return;
+        }
+        if(action==="world.enqueueBuild") {
+          const job=createBuildJob(id,payload);
+          if(job){const status=getBuildJobStatus(job);respond(true,{job:status,jobId:job.id,id:job.id});}
+          else respond(false,{},"Build rejected: host authority, invalid coordinates, or queue capacity");
+          return;
+        }
+        if(action==="world.buildStatus") {
+          const job=modBuildJobs.get(String(payload.jobId||""));
+          if(!job||job.owner!==id){respond(false,{},"Build job not found");return;}
+          respond(true,{job:getBuildJobStatus(job)});return;
+        }
+        if(["world.pauseBuild","world.resumeBuild","world.cancelBuild"].includes(action)) {
+          const job=modBuildJobs.get(String(payload.jobId||""));
+          if(!job||job.owner!==id){respond(false,{},"Build job not found");return;}
+          if(action==="world.pauseBuild"&&job.status==="running")job.status="paused";
+          if(action==="world.resumeBuild"&&(job.status==="paused"||job.status==="queued"))job.status="running";
+          if(action==="world.cancelBuild"&&job.status!=="complete"){job.status="cancelled";}
+          notifyBuildJob(job);respond(true,{job:getBuildJobStatus(job)});return;
+        }
+        if(action==="player.getInfo") { respond(true,{position:{x:player.pos.x,y:player.pos.y,z:player.pos.z},x:player.pos.x,y:player.pos.y,z:player.pos.z,yaw:player.yaw,pitch:player.pitch,velocity:{x:player.vel.x,y:player.vel.y,z:player.vel.z},flying:player.flying,onGround:player.onGround,score:player.score,mounted:!!mountedEntityId,mountEntityId:mountedEntityId}); return; }
+        if(action==="entity.spawn") {
+          if(p2pConnected&&!isHost){respond(false,{},"Only the host can create shared entities");return;}
+          const kind=String(payload.kind||""); const e=spawnModEntity(kind,{...payload,owner:id});
+          if(e){e.owner=id;respond(true,{entity:modEntitySnapshot(e)});}else respond(false,{},"Unsupported entity kind");
+          return;
+        }
+        if(action==="entity.command") {
+          if(p2pConnected&&!isHost){respond(false,{},"Only the host can control shared entities");return;}
+          const e=modEntities.get(String(payload.id||""));
+          const ok=e&&e.owner===id?applyModEntityCommand(e,String(payload.command||""),payload):false;
+          respond(ok,{entity:e?modEntitySnapshot(e):null},ok?"":"Unknown entity or invalid command"); return;
+        }
+        if(action==="entity.remove") {
+          if(p2pConnected&&!isHost){respond(false,{},"Only the host can remove shared entities");return;}
+          const e=modEntities.get(String(payload.id||""));const ok=!!(e&&e.owner===id&&removeModEntity(String(payload.id||""))); respond(ok,{removed:ok},ok?"":"Entity not found or not owned by this mod"); return;
+        }
+        if(action==="entity.list") { respond(true,{entities:[...modEntities.values()].map(modEntitySnapshot)}); return; }
+        if(action==="world.getInfo") respond(true,{baseplateSize:BASEPLATE_SIZE,worldBounds:{minX:-80,maxX:79,minZ:-80,maxZ:79,minY:0,maxY:48},blockCount:worldBlocks.size,blocks:BLOCKS.map(b=>({id:b.id,name:b.name})),player:{x:player.pos.x,y:player.pos.y,z:player.pos.z,yaw:player.yaw,flying:player.flying,onGround:player.onGround},entityCount:modEntities.size,mounted:!!mountedEntityId,apiVersion:5});
+      };
+      window.addEventListener("message",listener);
+      const row=document.createElement("div"); row.className="rounded-lg bg-slate-950/70 p-2 space-y-2";
+      const rowHead=document.createElement("div"); rowHead.className="flex items-center justify-between gap-2";
+      const name=document.createElement("span"); name.textContent=file.name;
+      const close=document.createElement("button"); close.className="rounded bg-rose-600/80 px-2 py-1 text-xs"; close.textContent="Remove";
+      const storageKey=String(file.name||'mod').toLowerCase().replace(/[^a-z0-9._-]+/g,'-').slice(0,80);
+      const mod={name:file.name,frame,listener,row,token,storageKey,sourceSignature};
+      try { const saved=JSON.parse(localStorage.getItem('baseplate.moddata.'+storageKey)||'{}'); if(saved&&typeof saved==='object'&&!Array.isArray(saved)&&JSON.stringify(saved).length<=MOD_DATA_LIMIT)modDataStores.set(id,saved); } catch(_) {}
+      if(!modDataStores.has(id))modDataStores.set(id,{});
+      const removeMod=()=>{
+        window.removeEventListener("message",listener);frame.remove();row.remove();activeMods.delete(id);modSpeedMultipliers.delete(id);modEventSubscriptions.delete(id);modDataStores.delete(id);
+        for(const [entityId,entity] of [...modEntities])if(entity.owner===id)removeModEntity(entityId);
+        for(const job of modBuildJobs.values())if(job.owner===id&&job.status!=="complete")job.status="cancelled";
+        const ownedTypes=[...modBlockOwners].filter(([,owner])=>owner===id).map(([type])=>type);
+        for(const type of ownedTypes){
+          for(const [key,entry] of [...worldBlocks])if(entry.type===type)worldBlocks.delete(key);
+          const block=BLOCKS.find(b=>b.id===type); if(block){const index=BLOCKS.indexOf(block);if(index>=0)BLOCKS.splice(index,1);}
+          modBlockOwners.delete(type); modBagItemsEl.querySelector(`[data-block-id="${type}"]`)?.remove(); delete blockMaterials[type];
+        }
+        if(ownedTypes.length)rebuildBlockInstances();
+        modBagEmptyEl.classList.toggle("hidden",modBagItemsEl.children.length>0);
+        if(ownedTypes.includes(selectedBlockId))selectedBlockId=1;
+        refreshModList();
+      };
+      mod.remove=removeMod;
+      close.addEventListener("click",removeMod);
+      rowHead.append(name,close); row.append(rowHead,frame); activeMods.set(id,mod);
+      const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'">`;
+      let safeSource = source;
+      if (/<head[^>]*>/i.test(safeSource)) safeSource = safeSource.replace(/<head[^>]*>/i, head => head + csp);
+      else safeSource = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${csp}<style>body{margin:0;padding:12px;background:#0f172a;color:#e2e8f0;font:14px system-ui}button{padding:8px 12px;border:0;border-radius:8px;background:#0284c7;color:white;font-weight:700}</style></head><body>${safeSource}</body></html>`;
+      frame.srcdoc=safeSource;
+      frame.addEventListener("load",()=>frame.contentWindow.postMessage({type:"baseplate:init",token,apiVersion:5,isHost:!!isHost,capabilities:["entities","physics","animation","batch-world-edits","player-info","effects","p2p-snapshots","voxel-models","face-textures","entity-animation","navigation","entity-jump","mod-storage","events","entity-data","entity-transform","entity-velocity","mounting","world-queries","batch-world-queries","batch-world-removals","mod-blocks","mod-block-bag"]},"*"),{once:true});
+      // Re-send init shortly after load for WebViews that dispatch srcdoc load before scripts attach.
+      setTimeout(()=>{try{frame.contentWindow.postMessage({type:"baseplate:init",token,apiVersion:5,isHost:!!isHost,capabilities:["entities","physics","animation","batch-world-edits","player-info","effects","p2p-snapshots","voxel-models","face-textures","entity-animation","navigation","entity-jump","mod-storage","events","entity-data","entity-transform","entity-velocity","mounting","world-queries","batch-world-queries","batch-world-removals","mod-blocks","mod-block-bag"]},"*");}catch(_){}},250);
+      refreshModList(); showToast(`Loaded sandboxed mod: ${file.name}`); e.target.value="";
+    });
+
+    // Colocar un par de bloques decorativos iniciales en el baseplate
+    setBlockLocal(-2, 0, -3, 1, false, false);
+    setBlockLocal(-1, 0, -3, 4, false, false);
+    setBlockLocal(0, 0, -3, 8, false, false);
+
+    requestAnimationFrame(animate);
+  })();
+  </script>
+</body>
+</html>
